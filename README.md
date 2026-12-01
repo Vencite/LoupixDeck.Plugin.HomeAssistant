@@ -14,7 +14,7 @@ Control Home Assistant directly from [LoupixDeck](https://github.com/RadiatorTwo
 - Open live control folders for devices with multiple actions.
 - Control common entities such as lights, switches, covers, climate devices, fans, media players and locks.
 - Display sensor values without creating custom commands.
-- Control dimmable light brightness from a rotary encoder.
+- Control light brightness, cover position, media player volume, fan speed and number values from a rotary encoder.
 - Customize each button label, icon, visibility, text size, layout and icon color.
 - Use a generic Call Service command for advanced Home Assistant actions.
 
@@ -101,11 +101,17 @@ The exact actions shown depend on the capabilities reported by Home Assistant.
 
 ### Rotary controls
 
-Dimmable lights expose a brightness dial preset.
+Dimmable lights, covers, media players, fans and `number` / `input_number` entities expose a dial preset.
 
-- Rotate to change brightness in 5 percent steps.
-- Press to toggle the light.
-- The dial indicator uses the cached Home Assistant brightness value.
+- Lights: rotate to change brightness in 5 percent steps. Press to toggle.
+- Covers: rotate to change the position in 5 percent steps. Press to toggle open/closed.
+- Media players: rotate to change the volume in 2 percent steps. Press to toggle.
+- Fans: rotate to change the speed in 5 percent steps. Press to toggle.
+- Numbers: rotate in the entity's own `step` within `min` and `max`.
+- Fast rotation is combined into a single Home Assistant call, so the entity is not flooded with requests.
+- The dial indicator uses the cached Home Assistant value, or the pending target while you are turning.
+
+Presets use `HomeAssistant.AdjustEntity({EntityId})` (lights keep `HomeAssistant.AdjustBrightness`).
 
 ## Advanced: Call Service
 
@@ -134,7 +140,7 @@ Existing simple calls with domain, service and entity remain supported.
 
 ## Current limitations
 
-- Rotary presets currently focus on light brightness.
+- Rotary presets cover lights, covers, media players, fans and numbers. Climate temperature is available through the increase/decrease temperature commands.
 - LoupixDeck can add its own Text or Symbol layer when an action is assigned. If that layer covers the plugin image, hide or remove it in the button editor.
 - Custom MDI icons that are not available in the LoupixDeck built-in symbol set are fetched through Iconify and cached in memory. They may need an internet connection again after the plugin restarts.
 - Avoid commas, parentheses and semicolons in custom labels because they are part of the host command syntax.

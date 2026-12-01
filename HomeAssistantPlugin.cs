@@ -209,6 +209,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
             new CallServiceCommand(access),
             new EntityServiceCommand(access),
             new BrightnessCommand(access),
+            new AdjustEntityCommand(access),
             new IncreaseTemperatureCommand(access),
             new DecreaseTemperatureCommand(access),
             new OpenEntityControlsCommand(access, GetCommands),
@@ -320,6 +321,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
                 _pendingRefresh.Add(TurnOffEntityCommand.Name);
             }
             if (domain == "light") _pendingRefresh.Add(BrightnessCommand.Name);
+            if (domain is "cover" or "media_player" or "fan" or "number" or "input_number") _pendingRefresh.Add(AdjustEntityCommand.Name);
             if (_refreshScheduled) return;
             _refreshScheduled = true;
         }
@@ -369,19 +371,30 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
     {
         EntityStore? store;
         lock (_stateSync) store = _store;
-        return (store?.GetSnapshot() ?? []).Where(entity => EntityCapabilities.Brightness(entity) &&
+        return (store?.GetSnapshot() ?? []).Where(entity => AdjustEntityCommand.CanAdjust(entity) &&
             (!store!.MenuMetadata.Entities.TryGetValue(entity.EntityId, out var info) ||
              !(info.Hidden || info.Disabled || info.Auxiliary))).Select(entity =>
-            new DialPresetDescriptor
+        {
+            // Lights keep the original brightness command so existing presets and bindings are unchanged.
+            bool light = entity.Domain == "light";
+            string commandName = light ? BrightnessCommand.Name : AdjustEntityCommand.Name;
+            return new DialPresetDescriptor
             {
-                Id = $"brightness:{entity.EntityId}", Name = $"{entity.FriendlyName} · Brightness",
+                Id = $"{(light ? "brightness" : "adjust")}:{entity.EntityId}",
+                Name = $"{entity.FriendlyName} · {AdjustLabel(entity.Domain)}",
                 Actions = Enum.GetValues<RotaryAction>().ToDictionary(action => action, _ => new MenuCommandRef
                 {
-                    CommandName = BrightnessCommand.Name,
+                    CommandName = commandName,
                     Parameters = new Dictionary<string, string> { ["EntityId"] = entity.EntityId }
                 })
-            }).ToArray();
+            };
+        }).ToArray();
     }
+
+    private static string AdjustLabel(string domain) => domain switch
+    {
+        "light" => "Brightness", "cover" => "Position", "media_player" => "Volume", "fan" => "Speed", _ => "Value"
+    };
 
     private void RefreshEntityButtons()
     {
@@ -390,6 +403,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
         foreach (string commandName in EntityCommandNames)
             host.RequestButtonRefresh(commandName);
         host.RequestButtonRefresh(BrightnessCommand.Name);
+        host.RequestButtonRefresh(AdjustEntityCommand.Name);
         _commandAccess?.NotifyChanged();
     }
 
