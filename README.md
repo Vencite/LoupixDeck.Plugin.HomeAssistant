@@ -90,7 +90,7 @@ The exact actions shown depend on the capabilities reported by Home Assistant.
 | Light | On, off, toggle, brightness |
 | Switch and input boolean | On, off, toggle |
 | Climate | Temperature controls, HVAC mode, vertical swing and horizontal swing when supported |
-| Cover | Open, close, stop and position controls when supported |
+| Cover | Open, close, stop, position presets (25/50/75%) and tilt controls when supported. Buttons show the live position, for example `open · 40%` |
 | Fan | Power and percentage controls when supported |
 | Media player | Playback and volume controls when supported |
 | Lock | Lock and unlock |

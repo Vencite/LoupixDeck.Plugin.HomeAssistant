@@ -105,6 +105,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
     {
         if (value.StartsWith("Brightness ", StringComparison.Ordinal) ||
             value.StartsWith("Position ", StringComparison.Ordinal) ||
+            value.StartsWith("Tilt ", StringComparison.Ordinal) ||
             value.StartsWith("Volume ", StringComparison.Ordinal) ||
             value.StartsWith("Speed ", StringComparison.Ordinal)) value = value[(value.IndexOf(' ') + 1)..];
         value = value switch { "Temperature +" => "Temp +", "Temperature −" => "Temp −",
@@ -124,7 +125,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
         _ => action switch
         {
             "On" => "on", "Off" => "off", "Toggle" => "power",
-            "Open" => "up", "Close" => "down", "Stop" => "stop",
+            "Open" or "Open tilt" => "up", "Close" or "Close tilt" => "down", "Stop" or "Stop tilt" => "stop",
             "Lock" => "lock", "Unlock" => "unlock", "Press" => "press",
             "Play" => "play", "Pause" => "pause", "Previous" => "prev", "Next" => "next",
             "Increase" => "up", "Decrease" => "down",
@@ -132,7 +133,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
             "auto" => "auto", "fan_only" => "fan", "dry" => "dry",
             _ when action.StartsWith("Brightness", StringComparison.Ordinal) => "brightness",
             _ when action.StartsWith("Volume", StringComparison.Ordinal) => "value",
-            _ when action.StartsWith("Position", StringComparison.Ordinal) => "value",
+            _ when action.StartsWith("Position", StringComparison.Ordinal) || action.StartsWith("Tilt", StringComparison.Ordinal) => "value",
             _ when action.StartsWith("Speed", StringComparison.Ordinal) => "value",
             _ => "mode"
         }
