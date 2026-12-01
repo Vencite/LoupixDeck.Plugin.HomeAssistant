@@ -117,6 +117,9 @@ internal static class EntityButtonRenderer
             if (target is { } value) stateText += $" · {value:0.#}°";
             else if (low is { } lower && high is { } upper) stateText += $" · {lower:0.#}–{upper:0.#}°";
         }
+        if (connectionStatus is null && state?.Domain == "cover" &&
+            Commands.EntityCapabilities.Number(state, "current_position") is { } position && state.State is "open" or "closed" or "opening" or "closing")
+            stateText += $" · {position:0}%";
         if (connectionStatus is null && state?.Domain == "sensor" &&
             state.Attributes.ValueKind == System.Text.Json.JsonValueKind.Object &&
             state.Attributes.TryGetProperty("unit_of_measurement", out System.Text.Json.JsonElement unit) &&

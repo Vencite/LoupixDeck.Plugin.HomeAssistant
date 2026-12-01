@@ -115,7 +115,11 @@ internal static class EntityMenu
                 break;
             case "cover":
                 Feature(1, "Open", "open_cover"); Feature(2, "Close", "close_cover"); Feature(8, "Stop", "stop_cover");
-                Feature(4, "Position 50%", "set_cover_position", new { position = 50 }); break;
+                Feature(4, "Position 50%", "set_cover_position", new { position = 50 });
+                foreach (int value in new[] { 25, 75 }) Feature(4, $"Position {value}%", "set_cover_position", new { position = value });
+                Feature(16, "Open tilt", "open_cover_tilt"); Feature(32, "Close tilt", "close_cover_tilt");
+                Feature(64, "Stop tilt", "stop_cover_tilt");
+                Feature(128, "Tilt 50%", "set_cover_tilt_position", new { tilt_position = 50 }); break;
             case "climate":
                 if ((EntityCapabilities.Has(entity, 1) && EntityCapabilities.Number(entity, "temperature") is not null) ||
                     (EntityCapabilities.Has(entity, 2) && EntityCapabilities.Number(entity, "target_temp_low") is not null &&

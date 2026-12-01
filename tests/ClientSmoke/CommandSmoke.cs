@@ -317,6 +317,14 @@ internal static class CommandSmoke
         Check(sensorCanvas.Symbols.Contains("eye"), "sensor domain icon is resolved");
         Check(sensorCanvas.Texts[0].Text == "21 °C", "sensor state includes its unit");
 
+        var coverCanvas = new RecordingCanvas();
+        ((IDisplayImageCommand)show).RenderImage(Context(host, "cover.blind"), coverCanvas);
+        Check(coverCanvas.Texts[0].Text == "open · 40%", "cover state includes its position");
+        string[] coverActions = domains.Where(child => child.Name == "Covers").SelectMany(child => child.Children)
+            .Single(child => child.Name == "Blind").Children.Select(node => node.Name).ToArray();
+        Check(coverActions.Contains("Blind · Position 25%") && coverActions.Contains("Blind · Open tilt") &&
+              coverActions.Contains("Blind · Tilt 50%"), "cover menu offers position presets and tilt controls");
+
         var unknownCanvas = new RecordingCanvas();
         Check(((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.ghost"), unknownCanvas) &&
               unknownCanvas.Texts[0].Text == "No state", "unknown entity renders a placeholder");
@@ -674,7 +682,7 @@ internal static class CommandSmoke
                 attributes["swing_modes"] = new[] { "off", "vertical" };
                 attributes["swing_horizontal_modes"] = new[] { "off", "horizontal" };
             }
-            if (entityId == "cover.blind") attributes["supported_features"] = 15;
+            if (entityId == "cover.blind") { attributes["supported_features"] = 255; attributes["current_position"] = 40; }
             if (entityId == "fan.office") attributes["supported_features"] = 49;
             if (entityId == "media_player.tv") attributes["supported_features"] = 16773;
             if (entityId == "lock.front") attributes["supported_features"] = 1;
