@@ -21,4 +21,8 @@ internal static class EntityCapabilities
     public static double? Number(HomeAssistantState entity, string attribute) =>
         entity.Attributes.ValueKind == JsonValueKind.Object && entity.Attributes.TryGetProperty(attribute, out var value) &&
         value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number) && double.IsFinite(number) ? number : null;
+
+    public static string? Text(HomeAssistantState entity, string attribute) =>
+        entity.Attributes.ValueKind == JsonValueKind.Object && entity.Attributes.TryGetProperty(attribute, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }

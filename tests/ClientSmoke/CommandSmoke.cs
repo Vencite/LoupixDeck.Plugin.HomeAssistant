@@ -71,7 +71,7 @@ internal static class CommandSmoke
 
         // Execution forwards the entity id to the matching service call.
         List<IPluginCommand> commands = plugin.GetCommands().ToList();
-        Check(commands.Count == 14, "fourteen commands registered");
+        Check(commands.Count == 15, "fifteen commands registered");
         IPluginCommand toggle = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.ToggleEntity");
         IPluginCommand call = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.CallService");
         IPluginCommand show = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.ShowEntity");
@@ -112,13 +112,32 @@ internal static class CommandSmoke
         await call.Execute(Context(host, "light", "turn_on", "none", data, Uri.EscapeDataString("{\"entity_id\":7}")));
         Check(server.Calls.Count == advancedCount, "malformed data and targets never reach HA");
         var dial = (IAdjustmentCommand)commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.AdjustBrightness");
-        Check(plugin.GetDialPresets().Single().Id == "brightness:light.desk", "only dimmable lights have rotary presets");
+        string[] presetIds = plugin.GetDialPresets().Select(preset => preset.Id).ToArray();
+        Check(presetIds.Contains("brightness:light.desk") && !presetIds.Any(id => id.StartsWith("brightness:", StringComparison.Ordinal) && id != "brightness:light.desk"),
+            "only dimmable lights have brightness presets");
+        Check(presetIds.Contains("adjust:cover.blind") && presetIds.Contains("adjust:fan.office") &&
+              !presetIds.Contains("adjust:lock.front"), "adjustable covers and fans get rotary presets");
         Check(dial.GetValue(Context(host, "light.desk"))?.Normalized > 0.49, "dial reads cached brightness");
         await dial.ApplyAdjustment(Context(host, "light.desk"), 2);
         Check(server.LastRequest.GetProperty("service_data").GetProperty("brightness_step_pct").GetInt32() == 10,
             "dial sends a relative brightness adjustment");
         await dial.ApplyReset(Context(host, "light.desk"));
         Check(server.Calls.Last().Service == "toggle", "dial press toggles the light");
+        var adjust = (IAdjustmentCommand)commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.AdjustEntity");
+        Check(adjust.GetValue(Context(host, "cover.blind"))?.Normalized is > 0.39 and < 0.41, "adjust dial reads cover position");
+        int coverCalls = server.Calls.Count;
+        await adjust.ApplyAdjustment(Context(host, "cover.blind"), 1);
+        await adjust.ApplyAdjustment(Context(host, "cover.blind"), 1);
+        await adjust.ApplyAdjustment(Context(host, "cover.blind"), 1);
+        await Task.Delay(500);
+        Check(server.Calls.Count == coverCalls + 1 && server.Calls.Last().Service == "set_cover_position" &&
+              server.LastRequest.GetProperty("service_data").GetProperty("position").GetInt32() == 55,
+            "rapid cover ticks coalesce into one absolute position call");
+        await adjust.ApplyAdjustment(Context(host, "cover.blind"), -20);
+        await Task.Delay(500);
+        Check(server.LastRequest.GetProperty("service_data").GetProperty("position").GetInt32() == 0, "cover position clamps at 0");
+        await adjust.ApplyReset(Context(host, "cover.blind"));
+        Check(server.Calls.Last() == new ServiceCall("cover", "toggle", "cover.blind"), "adjust dial press toggles the cover");
         MenuNode dimmer = domains.Where(child => child.Name == "Lights").SelectMany(child => child.Children).Single(child => child.Name == "Desk");
         Check(dimmer.Children.Count == 8, "dimmable light offers a folder and brightness presets");
         var serviceCommand = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.EntityService");
@@ -674,7 +693,7 @@ internal static class CommandSmoke
                 attributes["swing_modes"] = new[] { "off", "vertical" };
                 attributes["swing_horizontal_modes"] = new[] { "off", "horizontal" };
             }
-            if (entityId == "cover.blind") attributes["supported_features"] = 15;
+            if (entityId == "cover.blind") { attributes["supported_features"] = 15; attributes["current_position"] = 40; }
             if (entityId == "fan.office") attributes["supported_features"] = 49;
             if (entityId == "media_player.tv") attributes["supported_features"] = 16773;
             if (entityId == "lock.front") attributes["supported_features"] = 1;
