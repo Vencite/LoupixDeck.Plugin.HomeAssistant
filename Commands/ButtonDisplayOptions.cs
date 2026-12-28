@@ -12,7 +12,8 @@ internal enum ButtonLayout { Auto, TextTop, Center, TextBottom }
 internal sealed record ButtonDisplayOptions(string? Label, string? Icon, bool ShowIcon,
     float? StateTextSize = null, float? LabelTextSize = null, bool ShowLabel = true,
     bool ShowState = true, ButtonLayout Layout = ButtonLayout.Auto, PluginColor? IconColor = null,
-    int IconSizePercent = 100)
+    int IconSizePercent = 100, ButtonOffset IconOffset = default, ButtonOffset LabelOffset = default,
+    ButtonOffset StateOffset = default)
 {
     public static ButtonDisplayOptions Default { get; } = new(null, null, true);
 

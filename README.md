@@ -69,6 +69,8 @@ Use the sliders to adjust label and state sizes. **Icon size** scales the icon f
 
 To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
 
+Enable **Advanced** in Custom button or Connection status to shift each element by up to 90 pixels per axis. Positive X moves right and positive Y moves down. Large offsets can move content off the key. Disable Advanced to restore the automatic layout.
+
 ## Button customization
 
 Entity buttons can use the automatic Home Assistant presentation or override it per binding.

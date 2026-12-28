@@ -79,7 +79,8 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
                 ..IconFields("on", "Active"),
                 ..IconFields("off", "Inactive"),
                 new() { Name = "onColor", Label = "Active color", Placeholder = "#RRGGBB" },
-                new() { Name = "offColor", Label = "Inactive color", Placeholder = "#RRGGBB" }
+                new() { Name = "offColor", Label = "Inactive color", Placeholder = "#RRGGBB" },
+                ..ButtonOffset.Fields(request, "Icon", "Label", "State")
             ]
         });
     }
@@ -118,7 +119,8 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
         return new(values.GetValueOrDefault("label"), icon,
             Show("showIcon"), Size("stateSize", 11), Size("labelSize", 13), Show("showLabel"), Show("showState"),
             Enum.TryParse(values.GetValueOrDefault("layout"), out ButtonLayout layout) ? layout : ButtonLayout.Auto,
-            ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")), Size("iconSize", 100, 50, 100));
+            ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")), Size("iconSize", 100, 50, 100),
+            ButtonOffset.Read(values, "icon"), ButtonOffset.Read(values, "label"), ButtonOffset.Read(values, "state"));
     }
 
     public AdjustmentValue? GetValue(CommandContext ctx)

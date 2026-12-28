@@ -72,7 +72,7 @@ internal static class EntityButtonRenderer
             radius--;
             stroke = Math.Max(2, radius / 4);
         }
-        int centerX = width / 2;
+        int centerX = width / 2 + (options?.IconOffset.X ?? 0);
         bool showIcon = options?.ShowIcon != false && radius >= 3;
         int parts = (showIcon ? 1 : 0) + (showState ? 1 : 0) + (showLabel ? 1 : 0);
         int iconHeight = (radius + stroke) * 2;
@@ -113,7 +113,7 @@ internal static class EntityButtonRenderer
             if (drawn++ > 0) cursor += gap;
             if (part == 0)
             {
-                int centerY = cursor + radius + stroke;
+                int centerY = cursor + radius + stroke + (options?.IconOffset.Y ?? 0);
                 // Keep the full slot so scaling the symbol never shifts the text.
                 int percent = options?.IconSizePercent ?? 100;
                 int Scale(int pixels) => (pixels * percent + 50) / 100;
@@ -129,7 +129,8 @@ internal static class EntityButtonRenderer
             {
                 int stateHeight = Math.Min(reservedStateHeight, Math.Max(0, height - bottom - cursor));
                 if (stateHeight > 0 && boxWidth > 0)
-                    canvas.DrawText(Ellipsize(stateText, boxWidth, stateFont, bold: false, canvas), side, cursor,
+                    canvas.DrawText(Ellipsize(stateText, boxWidth, stateFont, bold: false, canvas),
+                        side + (options?.StateOffset.X ?? 0), cursor + (options?.StateOffset.Y ?? 0),
                         boxWidth, stateHeight, accent, stateFont, TextHAlign.Center, TextVAlign.Middle);
                 cursor += stateHeight;
             }
@@ -140,7 +141,8 @@ internal static class EntityButtonRenderer
                 {
                     string name = nameLines == 2 && nameHeight < reservedNameHeight
                         ? Ellipsize(label, boxWidth, nameFont, bold: true, canvas) : fittedName;
-                    canvas.DrawText(name, side, cursor, boxWidth, nameHeight, accent,
+                    canvas.DrawText(name, side + (options?.LabelOffset.X ?? 0), cursor + (options?.LabelOffset.Y ?? 0),
+                        boxWidth, nameHeight, accent,
                         nameFont, TextHAlign.Center, TextVAlign.Top, bold: true);
                 }
                 cursor += nameHeight;

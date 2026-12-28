@@ -335,6 +335,14 @@ internal static class CommandSmoke
                 scaled.IndicatorTop + expected / 2 == customCanvas.IndicatorTop + customCanvas.SymbolSize / 2,
                 "icon scaling preserves text and symbol center");
         }
+        var moved = new RecordingCanvas();
+        custom.RenderImage(Context(host, """{"entity":"light.desk","positioning":true,"iconX":-4,"iconY":3,"labelX":7,"labelY":-2,"stateX":5,"stateY":1}"""), moved);
+        Check(moved.SymbolLeft == customCanvas.SymbolLeft - 4 && moved.IndicatorTop == customCanvas.IndicatorTop + 3 &&
+            moved.Texts[0].Left == customCanvas.Texts[0].Left + 5 && moved.Texts[0].Top == customCanvas.Texts[0].Top + 1 &&
+            moved.Texts[1].Left == customCanvas.Texts[1].Left + 7 && moved.Texts[1].Top == customCanvas.Texts[1].Top - 2,
+            "custom icon, state and label move independently");
+        Check(ButtonOffset.Read(new Dictionary<string, string> { ["iconX"] = "75" }, "icon") == default,
+            "disabled positioning ignores retained offsets");
         int beforeCustom = server.Calls.Count;
         await custom.Execute(desk);
         Check(server.Calls.Count == beforeCustom, "custom button is display only by default");
@@ -852,6 +860,7 @@ internal static class CommandSmoke
         public int OutlinedCircles { get; private set; }
         public List<TextBox> Texts { get; } = [];
         public List<string> Symbols { get; } = [];
+        public int SymbolLeft { get; private set; }
         public int SymbolSize { get; private set; }
         public PluginColor SymbolColor { get; private set; }
         public int ImageDraws { get; private set; }
@@ -861,11 +870,11 @@ internal static class CommandSmoke
 
         public void DrawText(string text, int x, int y, int width, int height, PluginColor color, float fontSize,
             bool bold = false, bool italic = false, bool centered = true, bool outlined = false,
-            PluginColor outlineColor = default) => Texts.Add(new TextBox(text, y, height, fontSize, color));
+            PluginColor outlineColor = default) => Texts.Add(new TextBox(text, x, y, height, fontSize, color));
 
         public void DrawText(string text, int x, int y, int width, int height, PluginColor color, float fontSize,
             TextHAlign hAlign, TextVAlign vAlign, bool bold = false, bool italic = false, bool outlined = false,
-            PluginColor outlineColor = default) => Texts.Add(new TextBox(text, y, height, fontSize, color));
+            PluginColor outlineColor = default) => Texts.Add(new TextBox(text, x, y, height, fontSize, color));
 
         public void FillCircle(int centerX, int centerY, int radius, PluginColor color)
         {
@@ -902,6 +911,7 @@ internal static class CommandSmoke
         {
             Symbols.Add(symbolId);
             SymbolColor = tint;
+            SymbolLeft = x;
             SymbolSize = width;
             HasIndicator = true;
             IndicatorTop = y;
@@ -933,5 +943,5 @@ internal static class CommandSmoke
             $"{name} (name inside the button)");
     }
 
-    private sealed record TextBox(string Text, int Top, int Height, float FontSize, PluginColor Color);
+    private sealed record TextBox(string Text, int Left, int Top, int Height, float FontSize, PluginColor Color);
 }

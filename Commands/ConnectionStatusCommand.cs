@@ -21,7 +21,8 @@ internal sealed class ConnectionStatusCommand(HomeAssistantCommandAccess access,
             new() { Name = "statusSize", Label = "Status size", Kind = FormFieldKind.Slider, Minimum = 8,
                 Maximum = 18, Step = 1, Value = request.Values.GetValueOrDefault("statusSize", "11") },
             new() { Name = "timeSize", Label = "Time size", Kind = FormFieldKind.Slider, Minimum = 8,
-                Maximum = 18, Step = 1, Value = request.Values.GetValueOrDefault("timeSize", "10") }
+                Maximum = 18, Step = 1, Value = request.Values.GetValueOrDefault("timeSize", "10") },
+            ..ButtonOffset.Fields(request, "Icon", "Status", "Time")
         ]
     });
 
@@ -44,13 +45,15 @@ internal sealed class ConnectionStatusCommand(HomeAssistantCommandAccess access,
             float measured = canvas.MeasureText(text, size, bold);
             return Math.Min(height * 0.8f, size * Math.Min(1, width / Math.Max(1f, measured)));
         }
-        int center = canvas.Width / 2;
+        var icon = ButtonOffset.Read(options, "icon");
+        var line = ButtonOffset.Read(options, "status");
+        var time = ButtonOffset.Read(options, "time");
         int radius = Math.Max(3, Math.Min(canvas.Width, canvas.Height) / 14);
-        canvas.FillCircle(center, canvas.Height / 3, radius, color);
-        canvas.DrawText(status, side, canvas.Height / 2, width, canvas.Height / 5,
+        canvas.FillCircle(canvas.Width / 2 + icon.X, canvas.Height / 3 + icon.Y, radius, color);
+        canvas.DrawText(status, side + line.X, canvas.Height / 2 + line.Y, width, canvas.Height / 5,
             color, Fit(status, "statusSize", 11, canvas.Height / 5, true), TextHAlign.Center, TextVAlign.Middle, bold: true);
         string updated = access.LastUpdatedAt?.ToLocalTime().ToString("dd.MM HH:mm") ?? "No sync";
-        canvas.DrawText(updated, side, canvas.Height * 4 / 5, width, canvas.Height / 6,
+        canvas.DrawText(updated, side + time.X, canvas.Height * 4 / 5 + time.Y, width, canvas.Height / 6,
             new PluginColor(200, 200, 200), Fit(updated, "timeSize", 10, canvas.Height / 6), TextHAlign.Center, TextVAlign.Middle);
         return true;
     }
