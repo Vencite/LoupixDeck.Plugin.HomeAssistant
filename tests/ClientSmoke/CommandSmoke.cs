@@ -315,6 +315,18 @@ internal static class CommandSmoke
         var customCanvas = new RecordingCanvas();
         Check(custom.RenderImage(desk, customCanvas) && customCanvas.Symbols.Contains("ceiling-light") &&
             customCanvas.SymbolColor == new PluginColor(17, 34, 51), "active appearance uses form values");
+        Check(form.Fields.Single(f => f.Name == "iconSize") is
+            { Kind: FormFieldKind.Slider, Minimum: 50, Maximum: 100, Value: "100" }, "icon size slider defaults to full size");
+        foreach (int percent in new[] { 50, 75, 100, 101 })
+        {
+            var scaled = new RecordingCanvas();
+            custom.RenderImage(Context(host, JsonSerializer.Serialize(new { entity = "light.desk",
+                onIcon = "mdi:ceiling-light", iconSize = percent })), scaled);
+            int expected = percent > 100 ? customCanvas.SymbolSize : (customCanvas.SymbolSize * percent + 50) / 100;
+            Check(scaled.SymbolSize == expected && scaled.Texts.SequenceEqual(customCanvas.Texts) &&
+                scaled.IndicatorTop + expected / 2 == customCanvas.IndicatorTop + customCanvas.SymbolSize / 2,
+                "icon scaling preserves text and symbol center");
+        }
         int beforeCustom = server.Calls.Count;
         await custom.Execute(desk);
         Check(server.Calls.Count == beforeCustom, "custom button is display only by default");

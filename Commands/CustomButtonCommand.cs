@@ -58,9 +58,9 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
         {
             Name = name, Label = label, Kind = FormFieldKind.Check, Value = request.Values.GetValueOrDefault(name, fallback)
         };
-        FormField Size(string name, string label, string fallback) => new()
+        FormField Size(string name, string label, string fallback, int min = 8, int max = 18) => new()
         {
-            Name = name, Label = label, Kind = FormFieldKind.Slider, Minimum = 8, Maximum = 18, Step = 1,
+            Name = name, Label = label, Kind = FormFieldKind.Slider, Minimum = min, Maximum = max, Step = 1,
             Value = request.Values.GetValueOrDefault(name, fallback)
         };
         return Task.FromResult<ParameterForm?>(new()
@@ -75,7 +75,7 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
                 new() { Name = "layout", Label = "Layout", Kind = FormFieldKind.Choice,
                     Choices = Enum.GetNames<ButtonLayout>().Select(n => new FormChoice(n, n)).ToArray(),
                     Value = request.Values.GetValueOrDefault("layout", "Auto") },
-                Check("showIcon", "Show icon"),
+                Check("showIcon", "Show icon"), Size("iconSize", "Icon size", "100", 50, 100),
                 ..IconFields("on", "Active"),
                 ..IconFields("off", "Inactive"),
                 new() { Name = "onColor", Label = "Active color", Placeholder = "#RRGGBB" },
@@ -106,7 +106,8 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
     {
         var values = Options(ctx.Parameters);
         bool Show(string key) => !bool.TryParse(values.GetValueOrDefault(key), out bool show) || show;
-        int Size(string key, int fallback) => int.TryParse(values.GetValueOrDefault(key), out int size) && size is >= 8 and <= 18 ? size : fallback;
+        int Size(string key, int fallback, int min = 8, int max = 18) =>
+            int.TryParse(values.GetValueOrDefault(key), out int size) && size >= min && size <= max ? size : fallback;
         string prefix = State(entity, status).ToLowerInvariant();
         string? icon = values.GetValueOrDefault(prefix + "Pick") switch
         {
@@ -117,7 +118,7 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
         return new(values.GetValueOrDefault("label"), icon,
             Show("showIcon"), Size("stateSize", 11), Size("labelSize", 13), Show("showLabel"), Show("showState"),
             Enum.TryParse(values.GetValueOrDefault("layout"), out ButtonLayout layout) ? layout : ButtonLayout.Auto,
-            ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")));
+            ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")), Size("iconSize", 100, 50, 100));
     }
 
     public AdjustmentValue? GetValue(CommandContext ctx)

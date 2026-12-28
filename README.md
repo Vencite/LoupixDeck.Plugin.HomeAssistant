@@ -63,7 +63,7 @@ A `Connection status` command is also available. It shows the current Home Assis
 
 Choose **Home Assistant > Custom button** and select an entity from the list. The button displays its state by default. Enable **Toggle on press** for lights, switches, fans, groups, automations, humidifiers, input booleans or sirens.
 
-Use the sliders to adjust label and state sizes. You can set different MDI icons and colors for active and inactive states. Choose **Home Assistant** to follow the entity icon, select a symbol from the list, or choose **Custom MDI** to enter a name. Leave colors blank for automatic styling. Each button switches independently between On, Off and Unavailable.
+Use the sliders to adjust label and state sizes. **Icon size** scales the icon from 50% to 100% of the space available without moving the text. Existing buttons default to 100%. You can set different MDI icons and colors for active and inactive states. Choose **Home Assistant** to follow the entity icon, select a symbol from the list, or choose **Custom MDI** to enter a name. Leave colors blank for automatic styling. Each button switches independently between On, Off and Unavailable.
 
 To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
 
