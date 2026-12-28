@@ -33,13 +33,16 @@ internal static class EntityMenu
         ["switch"] = "Switches"
     };
 
+    public static IEnumerable<HomeAssistantState> Visible(IReadOnlyList<HomeAssistantState> snapshot,
+        HomeAssistantMenuMetadata metadata) => snapshot.Where(state => Domains.ContainsKey(state.Domain) &&
+            (!metadata.Entities.TryGetValue(state.EntityId, out HomeAssistantMenuEntity? info) ||
+             !(info.Hidden || info.Disabled || info.Auxiliary)));
+
     public static IReadOnlyList<MenuNode> Build(IReadOnlyList<HomeAssistantState> snapshot,
         HomeAssistantMenuMetadata? metadata = null)
     {
         metadata ??= HomeAssistantMenuMetadata.Empty;
-        HomeAssistantState[] visible = snapshot.Where(state => Domains.ContainsKey(state.Domain) &&
-            (!metadata.Entities.TryGetValue(state.EntityId, out HomeAssistantMenuEntity? info) ||
-             !(info.Hidden || info.Disabled || info.Auxiliary))).ToArray();
+        HomeAssistantState[] visible = Visible(snapshot, metadata).ToArray();
 
         if (metadata.AreaNames.Count == 0) return BuildDomains(visible, metadata);
 

@@ -15,6 +15,7 @@ internal sealed class CallServiceCommand(HomeAssistantCommandAccess access) : IP
     public CommandDescriptor Descriptor { get; } = new()
     {
         CommandName = Name,
+        Icon = "\U000F0493",
         DisplayName = "Call Service",
         Group = "Home Assistant",
         Description = "Call any Home Assistant service, with optional targets and service data (URI-escaped JSON).",

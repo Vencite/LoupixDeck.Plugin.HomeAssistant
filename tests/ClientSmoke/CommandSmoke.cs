@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text.Json;
 using LoupixDeck.Plugin.HomeAssistant;
+using LoupixDeck.Plugin.HomeAssistant.Commands;
 using LoupixDeck.Plugin.HomeAssistant.Rendering;
 using LoupixDeck.PluginSdk;
 using SkiaSharp;
@@ -71,7 +72,7 @@ internal static class CommandSmoke
 
         // Execution forwards the entity id to the matching service call.
         List<IPluginCommand> commands = plugin.GetCommands().ToList();
-        Check(commands.Count == 14, "fourteen commands registered");
+        Check(commands.Count == 15, "fifteen commands registered");
         IPluginCommand toggle = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.ToggleEntity");
         IPluginCommand call = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.CallService");
         IPluginCommand show = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.ShowEntity");
@@ -181,12 +182,8 @@ internal static class CommandSmoke
         foreach (FolderEntry entry in folderEntries)
         {
             using SKBitmap? bitmap = SKBitmap.Decode(entry.Image);
-            bool iconInk = bitmap is not null && Enumerable.Range(18, 32).Any(y =>
-                Enumerable.Range(20, 50).Any(x => bitmap.GetPixel(x, y).Alpha > 0));
-            bool captionInk = bitmap is not null && Enumerable.Range(70, 18).Any(y =>
-                Enumerable.Range(5, 80).Any(x => bitmap.GetPixel(x, y).Alpha > 0));
-            Check(iconInk && captionInk && entry.TextColor.A == 0,
-                $"folder tile {entry.Text}: icon={iconInk}, caption={captionInk}, host text={entry.TextColor.A}");
+            Check(bitmap is not null && bitmap.Pixels.Any(pixel => pixel.Alpha > 0) &&
+                entry.TextColor.A == 255, $"folder tile {entry.Text} uses a built-in icon and native host text");
         }
         FolderEntry up = folderEntries.Single(entry => entry.Text == "Temp +");
         await up.OnPress!();
@@ -220,6 +217,13 @@ internal static class CommandSmoke
         FolderEntry[] mediaActions = mediaEntries.Where(entry => entry.Text is "Play" or "Pause" or "Stop" or "Prev" or "Next").ToArray();
         Check(mediaActions.Length > 0 && mediaActions.All(entry => entry.Image is { Length: > 8 }),
             "media controls have action icons");
+        IFolderProvider? previousFolder = host.OpenedFolder;
+        var brokenFolder = new OpenEntityControlsCommand(
+            new HomeAssistantCommandAccess(() => null, _ => throw new InvalidOperationException()), () => commands);
+        await brokenFolder.Execute(Context(host, "climate.hall"));
+        Check(ReferenceEquals(host.OpenedFolder, previousFolder) &&
+            host.Recorder.Warnings.Any(warning => warning.Contains("unable to build controls")),
+            "invalid folder data is logged before it reaches the host");
         // Dispatch every menu action through the same parameters a real host persists.
         foreach (MenuNode leaf in allLeaves)
         {
@@ -229,6 +233,8 @@ internal static class CommandSmoke
             if (leaf.CommandName is "HomeAssistant.ShowEntity" or "HomeAssistant.OpenEntityControls")
             {
                 Check(server.Calls.Count == beforeAction, $"{leaf.Name} does not call a service");
+                if (leaf.CommandName == "HomeAssistant.OpenEntityControls")
+                    Check(host.OpenedFolder?.BuildEntries().Count > 0, $"{leaf.Name} opens a populated folder");
                 continue;
             }
             await server.WaitForCallsAsync(beforeAction + 1, timeout.Token);
@@ -281,9 +287,29 @@ internal static class CommandSmoke
             "connection tile places its icon centrally and its timestamp near the bottom");
         Check(plugin.Metadata.Icon is { Length: > 8 } logo && logo[0] == 0x89 && logo[1] == (byte)'P',
             "plugin metadata contains the Home Assistant logo");
-        byte[]? mdi = MdiIconCache.Rasterize("<path d=\"M2 2h20v20H2z\"/>");
-        Check(mdi is { Length: > 8 } && mdi[0] == 0x89 && mdi[1] == (byte)'P',
-            "MDI path becomes a cached PNG image");
+        Check(commands.OfType<IDisplayImageCommand>().All(c => c.Descriptor.ButtonLayout?.Mode == ButtonLayoutMode.None), "no extra host layers");
+        var custom = commands.OfType<CustomButtonCommand>().Single();
+        var form = await custom.GetForm(new ParameterFormRequest
+        {
+            Parameters = ["{}"], ParameterName = "Options", Values = new Dictionary<string, string>()
+        });
+        Check(form!.Fields.Single(f => f.Name == "entity").Choices.Any(c => c.Value == "light.desk"),
+            "form offers cached entities");
+        var desk = Context(host, """{"entity":"light.desk","onIcon":"mdi:ceiling-light","onColor":"#112233"}""");
+        var kettle = Context(host, """{"entity":"switch.kettle"}""");
+        Check(custom.GetButtonState(desk) == "On" && custom.GetButtonState(kettle) == "Off" &&
+            custom.GetButtonState(Context(host, "invalid")) == "Unavailable", "button states are independent");
+        Check(custom.GetValue(desk)?.Normalized is > 0.50 and < 0.51 &&
+            custom.GetValue(Context(host, """{"entity":"climate.hall"}"""))?.Text == "21°" &&
+            custom.GetValue(kettle) is null, "indicator values use cached brightness and temperature");
+        var customCanvas = new RecordingCanvas();
+        Check(custom.RenderImage(desk, customCanvas) && customCanvas.Symbols.Contains("ceiling-light") &&
+            customCanvas.SymbolColor == new PluginColor(17, 34, 51), "active appearance uses form values");
+        int beforeCustom = server.Calls.Count;
+        await custom.Execute(desk);
+        Check(server.Calls.Count == beforeCustom, "custom button is display only by default");
+        await custom.Execute(Context(host, """{"entity":"light.desk","toggle":true}"""));
+        Check(server.Calls.Last() == new ServiceCall("homeassistant", "toggle", "light.desk"), "custom toggle targets selected entity");
         var refreshClock = System.Diagnostics.Stopwatch.StartNew();
         await connection.Execute(Context(host));
         Check(server.StateRequests == 2 && refreshClock.ElapsedMilliseconds >= 400,
@@ -362,8 +388,8 @@ internal static class CommandSmoke
 
         var entityIconCanvas = new RecordingCanvas();
         ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.desk"), entityIconCanvas);
-        Check(entityIconCanvas.ImageDraws > 0 || entityIconCanvas.Symbols.Contains("lightbulb-on"),
-            "HA icon loads or uses a valid fallback without a dashed placeholder");
+        Check(entityIconCanvas.Symbols.Contains("desk-lamp"),
+            "HA icon uses the full offline MDI catalog");
         var customEntityIconCanvas = new RecordingCanvas();
         ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.custom"), customEntityIconCanvas);
         Check(customEntityIconCanvas.Symbols.Contains("flash"), "supported HA icon attribute is used");
@@ -425,12 +451,15 @@ internal static class CommandSmoke
         await Task.Delay(200, timeout.Token);
         int refreshBase = host.Refreshes.Count;
         await server.PublishStateChangeAsync(timeout.Token);
-        await UntilAsync(() => Task.FromResult(host.Refreshes.Count >= refreshBase + 8), timeout.Token);
+        await UntilAsync(() => Task.FromResult(host.Refreshes.Count >= refreshBase + 9), timeout.Token);
         Check(!host.Refreshes.Skip(refreshBase).Contains("HomeAssistant.ActivateScene"), "light changes leave scene buttons alone");
         int burstBase = host.Refreshes.Count;
+        int stateBase = host.StateRefreshes.Count;
         await server.PublishBurstAsync(timeout.Token);
         await Task.Delay(400, timeout.Token);
-        Check(host.Refreshes.Count - burstBase == 8, "burst coalesces into one relevant refresh pass");
+        Check(host.Refreshes.Count - burstBase == 9 &&
+            host.Refreshes.Skip(burstBase).Count(c => c == CustomButtonCommand.Name) == 1 &&
+            host.StateRefreshes.Skip(stateBase).SequenceEqual([CustomButtonCommand.Name]), "burst coalesces into one relevant refresh pass");
 
         var changedCanvas = new RecordingCanvas();
         ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office"), changedCanvas);
@@ -722,6 +751,15 @@ internal static class CommandSmoke
         public FolderGridInfo FolderGrid => new(5, 3, 14);
         public DeviceInfo? ActiveDevice => null;
         public bool IsInExclusiveMode => false;
+        public void RequestRequirementsRefresh() { }
+        public void ExecuteCommand(string name, IReadOnlyList<string> parameters) => throw new NotSupportedException();
+        public ConcurrentQueue<string> StateRefreshes { get; } = new();
+        public void RefreshButtonStates(string commandName) => StateRefreshes.Enqueue(commandName);
+        public void SetAvailable(bool available) { }
+        public void RequestMenuRefresh() { }
+        public void RequestSettingsRefresh() { }
+        public bool Vibrate(HapticPattern pattern) => false;
+        public IPluginInput Input => throw new NotSupportedException();
         public void RequestButtonRefresh(string commandName) => _refreshes.Enqueue(commandName);
         public void ExecuteCommand(string command) { }
         public IFolderProvider? OpenedFolder { get; private set; }

@@ -20,20 +20,6 @@ internal static class EntityButtonRenderer
     private static readonly PluginColor Unavailable = new(220, 95, 95);
     private static readonly PluginColor Unknown = new(100, 165, 220);
     private static readonly PluginColor Missing = new(110, 110, 110);
-    // ponytail: mirror the host's curated ids until the SDK exposes symbol validation; unknown MDI names draw a dashed box.
-    private static readonly HashSet<string> HostSymbols = new((
-        "play pause stop record skip-previous skip-next rewind fast-forward repeat shuffle eject movie-open-outline " +
-        "volume-high volume-medium volume-low volume-off volume-mute microphone microphone-off headphones speaker music equalizer tune " +
-        "camera camera-off video video-off webcam monitor monitor-screenshot broadcast television cast " +
-        "lightbulb lightbulb-on lightbulb-off white-balance-sunny weather-night brightness-6 flash flashlight " +
-        "power power-plug cog restart sleep lock lock-open folder folder-open file home web magnify delete refresh sync " +
-        "download upload content-copy content-paste content-cut content-save email message chat phone bell bell-off send account " +
-        "arrow-up arrow-down arrow-left arrow-right chevron-up chevron-down chevron-left chevron-right undo redo exit-to-app " +
-        "menu dots-horizontal star star-outline heart heart-outline check close plus minus alert alert-circle information help-circle " +
-        "eye eye-off flag bookmark tag fire rocket-launch trophy gift thumb-up keyboard mouse desktop-classic laptop " +
-        "gamepad-variant wifi bluetooth usb printer calendar clock image palette pencil numeric-1-box numeric-2-box numeric-3-box"
-        ).Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
-
     public static bool Render(HomeAssistantState? state, string entityId, IRenderCanvas canvas) =>
         Render(state, entityId, null, canvas);
 
@@ -103,10 +89,6 @@ internal static class EntityButtonRenderer
         };
         PluginColor iconColor = options?.IconColor ?? accent;
         string? symbol = showIcon ? ResolveSymbol(state, options?.Icon) : null;
-        string? selectedIcon = showIcon ? SelectedIcon(state, options?.Icon) : null;
-        byte[]? mdiImage = selectedIcon is not null && !HostSymbols.Contains(selectedIcon)
-            ? MdiIconCache.Get(selectedIcon) : null;
-
         string stateText = connectionStatus ?? state?.State.Trim() ?? "No state";
         if (boxWidth < 100 && stateText == "unavailable") stateText = "N/A";
         if (connectionStatus is null && state?.Domain == "climate")
@@ -135,8 +117,7 @@ internal static class EntityButtonRenderer
                 int iconSize = Math.Max(0, iconHeight - 4);
                 int iconX = centerX - iconSize / 2;
                 int iconY = centerY - iconSize / 2;
-                if (mdiImage is not null) canvas.DrawImage(mdiImage, iconX, iconY, iconSize, iconSize, 255, iconColor);
-                else if (symbol is not null) canvas.DrawSymbol(symbol, iconX, iconY, iconSize, iconSize, iconColor);
+                if (symbol is not null) canvas.DrawSymbol(symbol, iconX, iconY, iconSize, iconSize, iconColor);
                 else if (active) canvas.FillCircle(centerX, centerY, radius, iconColor);
                 else canvas.DrawCircle(centerX, centerY, radius, stroke, iconColor);
                 cursor += iconHeight;
@@ -225,21 +206,24 @@ internal static class EntityButtonRenderer
         {
             string? classified = (state.Domain, deviceClass.GetString()) switch
             {
-                ("sensor", "temperature") => "brightness-6",
-                ("sensor", "humidity") => "brightness-6",
-                ("sensor", "battery") => "power",
-                ("binary_sensor", "motion") => "eye",
-                ("binary_sensor", "door") => "home",
-                ("binary_sensor", "window") => "home",
+                ("sensor", "temperature") => "thermometer",
+                ("sensor", "humidity") => "water-percent",
+                ("sensor", "battery") => "battery",
+                ("binary_sensor", "motion") => "motion-sensor",
+                ("binary_sensor", "door") => "door",
+                ("binary_sensor", "window") => "window-closed",
                 _ => null
             };
             if (classified is not null) return classified;
         }
-        // LoupixDeck currently resolves only its curated SymbolLibrary ids. Keep defaults there;
-        // an arbitrary MDI name would be drawn as a dashed missing-symbol box.
         return state.Domain switch
         {
             "light" => state.State == "on" ? "lightbulb-on" : "lightbulb-off",
+            "climate" => "thermostat",
+            "fan" => "fan",
+            "lock" => state.State == "unlocked" ? "lock-open" : "lock",
+            "cover" => "window-shutter",
+            "media_player" => "music",
             "switch" => "power",
             "binary_sensor" => "eye",
             "sensor" => "eye",
@@ -250,26 +234,16 @@ internal static class EntityButtonRenderer
         };
     }
 
-    private static string? SelectedIcon(HomeAssistantState? state, string? iconOverride)
-    {
-        string? selected = Commands.ButtonDisplayOptions.StripMdiPrefix(iconOverride);
-        if (selected is not null) return selected;
-        selected = Commands.ButtonDisplayOptions.StripMdiPrefix(state?.RegistryIcon);
-        if (selected is not null) return selected;
-        if (state?.Attributes.ValueKind == System.Text.Json.JsonValueKind.Object &&
-            state.Attributes.TryGetProperty("icon", out System.Text.Json.JsonElement icon) &&
-            icon.ValueKind == System.Text.Json.JsonValueKind.String)
-            return Commands.ButtonDisplayOptions.StripMdiPrefix(icon.GetString());
-        return null;
-    }
-
     private static string? SupportedSymbol(string? icon)
     {
         string? id = Commands.ButtonDisplayOptions.StripMdiPrefix(icon);
-        return id is not null && HostSymbols.Contains(id) ? id : null;
+        if (id is null || id.Length > 80) return null;
+        string name = id.StartsWith("mdil:", StringComparison.Ordinal) ? id[5..] : id;
+        return name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+            ? id.ToLowerInvariant() : null;
     }
 
-    private static bool IsActive(string state) =>
+    internal static bool IsActive(string state) =>
         state is "on" or "open" or "opening" or "playing" or "home" or "unlocked" or "cleaning"
             or "heat" or "cool" or "auto" or "dry" or "fan_only";
 }

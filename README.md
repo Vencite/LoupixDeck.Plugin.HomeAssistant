@@ -24,7 +24,7 @@ Control Home Assistant directly from [LoupixDeck](https://github.com/RadiatorTwo
 
 ## Requirements
 
-- LoupixDeck with a Plugin SDK compatible with version 1.26.0.
+- LoupixDeck 1.72.0 or later.
 - A Home Assistant instance reachable from the computer running LoupixDeck.
 - A Home Assistant Long-Lived Access Token.
 
@@ -58,6 +58,14 @@ The available actions are generated from the entities and capabilities reported 
 For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck.
 
 A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update.
+
+## Custom touch button
+
+Choose **Home Assistant > Custom button** and select an entity from the list. The button displays its state by default. Enable **Toggle on press** for lights, switches, fans, groups, automations, humidifiers, input booleans or sirens.
+
+Use the sliders to adjust label and state sizes. You can set different MDI icons and colors for active and inactive states. Leave them blank to use automatic styling. Each button switches independently between On, Off and Unavailable.
+
+To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
 
 ## Button customization
 
@@ -135,8 +143,8 @@ Existing simple calls with domain, service and entity remain supported.
 ## Current limitations
 
 - Rotary presets currently focus on light brightness.
-- LoupixDeck can add its own Text or Symbol layer when an action is assigned. If that layer covers the plugin image, hide or remove it in the button editor.
-- Custom MDI icons that are not available in the LoupixDeck built-in symbol set are fetched through Iconify and cached in memory. They may need an internet connection again after the plugin restarts.
+- Existing buttons keep their saved layers. Hide or remove any old Text or Symbol layer that covers the plugin image.
+- Icons use the offline LoupixDeck catalog. An unknown icon name may show a dashed placeholder. Clear the override to restore the automatic icon.
 - Avoid commas, parentheses and semicolons in custom labels because they are part of the host command syntax.
 - The generic `Call Service` command does not provide the same live entity rendering as entity actions selected from the dynamic menu.
 

@@ -16,7 +16,7 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
     protected readonly HomeAssistantCommandAccess Access = access;
     public abstract CommandDescriptor Descriptor { get; }
 
-    public ButtonTargets SupportedTargets => ButtonTargets.All;
+    public virtual ButtonTargets SupportedTargets => ButtonTargets.All;
 
     /// <summary>The state is pushed through <see cref="EntityStore.EntityChanged"/>; the poll is a safety net.</summary>
     public TimeSpan UpdateInterval => TimeSpan.FromSeconds(5);
@@ -55,6 +55,13 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
     public bool RenderImage(CommandContext ctx, IRenderCanvas canvas)
     {
         string entityId = GetEntityId(ctx.Parameters);
+        var entity = Access.FindEntity(entityId);
+        string? status = Access.Status;
+        return EntityButtonRenderer.Render(entity, entityId, DisplayOptions(ctx, entity, status), canvas, status);
+    }
+
+    protected virtual ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity, string? status)
+    {
         ButtonDisplayOptions options = ButtonDisplayOptions.FromParameters(ctx.Parameters.Take(6).ToArray());
         if (ctx.Parameters.Length == Descriptor.Parameters.Count)
         {
@@ -64,13 +71,28 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
             options = options with { IconColor = ButtonDisplayOptions.ParseIconColor(ctx.Parameters[^1]) };
         }
         if (options.Label is null && DefaultLabel is not null) options = options with { Label = DefaultLabel };
-        return EntityButtonRenderer.Render(Access.FindEntity(entityId), entityId, options, canvas, Access.Status);
+        return options;
     }
 
     protected static CommandDescriptor Describe(string commandName, string displayName, string description,
         params CommandParameter[] extra) => new()
     {
         CommandName = commandName,
+        ButtonLayout = new() { Mode = ButtonLayoutMode.None },
+        Icon = commandName switch
+        {
+            OpenEntityControlsCommand.Name => "\U000F0770",
+            ToggleEntityCommand.Name => "\U000F0521",
+            TurnOnEntityCommand.Name => "\U000F0425",
+            TurnOffEntityCommand.Name => "\U000F0902",
+            PressButtonCommand.Name => "\U000F0741",
+            RunScriptCommand.Name => "\U000F040A",
+            ActivateSceneCommand.Name => "\U000F03D8",
+            IncreaseTemperatureCommand.Name => "\U000F0415",
+            DecreaseTemperatureCommand.Name => "\U000F0374",
+            ShowEntityCommand.Name => "\U000F0208",
+            _ => "\U000F0493"
+        },
         DisplayName = displayName,
         Group = "Home Assistant",
         Description = description,

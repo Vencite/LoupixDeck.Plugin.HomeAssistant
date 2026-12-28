@@ -10,6 +10,7 @@ internal sealed class BrightnessCommand(HomeAssistantCommandAccess access) : IAd
     public CommandDescriptor Descriptor { get; } = new()
     {
         CommandName = Name, DisplayName = "Light brightness", Group = "Home Assistant",
+        Icon = "\U000F00DF",
         ParameterTemplate = "({EntityId})", Parameters = [new CommandParameter("EntityId", typeof(string))], HiddenFromMenu = true
     };
     public ButtonTargets SupportedTargets => ButtonTargets.RotaryEncoder;

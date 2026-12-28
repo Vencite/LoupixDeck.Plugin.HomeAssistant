@@ -13,7 +13,14 @@ internal sealed class OpenEntityControlsCommand(HomeAssistantCommandAccess acces
     public override Task Execute(CommandContext ctx)
     {
         if (ctx.Parameters.Length == 0 || !HomeAssistantIdentifiers.IsEntityId(ctx.Parameters[0])) return Task.CompletedTask;
-        ctx.Host.OpenFolder(new EntityControlsFolder(ctx.Host, Access, commands, ctx.Parameters[0]));
+        var folder = new EntityControlsFolder(ctx.Host, Access, commands, ctx.Parameters[0]);
+        try { _ = folder.BuildEntries(); }
+        catch (Exception ex)
+        {
+            ctx.Host.Logger.Warn($"{Name}: unable to build controls for {ctx.Parameters[0]} ({ex.GetType().Name}).");
+            return Task.CompletedTask;
+        }
+        ctx.Host.OpenFolder(folder);
         return Task.CompletedTask;
     }
 }
@@ -39,7 +46,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
     {
         HomeAssistantState? entity = access.FindEntity(entityId);
         if (entity is null) return [new FolderEntry { SlotIndex = 0, Text = "No state", TextSize = 12,
-            Image = FolderIcons.Get("status", "No state", 12), TextColor = PluginColor.Transparent }];
+            Image = FolderIcons.Get("status") }];
         string label = entity.Domain == "climate" && EntityCapabilities.Number(entity, "temperature") is { } temp
             ? $"{entity.State} · {temp:0.#}°" : entity.State;
         string? connectionStatus = access.Status;
@@ -62,9 +69,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
         _page = Math.Min(_page, maxPage);
         List<FolderEntry> entries = [new() { SlotIndex = host.FolderGrid.SlotForIndex(0),
             Text = ShortLabel(entity.State == "off" && connectionStatus is null ? "State off" : label), TextSize = 11,
-            TextColor = PluginColor.Transparent,
-            Image = FolderIcons.Get(connectionStatus is null ? "status" : "offline",
-                ShortLabel(entity.State == "off" && connectionStatus is null ? "State off" : label), 11) }];
+            Image = FolderIcons.Get(connectionStatus is null ? "status" : "offline") }];
         int index = 1;
         foreach (MenuNode node in actions.Skip(_page * capacity).Take(capacity))
         {
@@ -79,7 +84,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
                     _ => "Swing ↔"
                 };
                 entries.Add(new FolderEntry { SlotIndex = slot, Text = title, TextSize = 12,
-                    TextColor = PluginColor.Transparent, Image = FolderIcons.Get("folder", title),
+                    Image = FolderIcons.Get("folder"),
                     OpensFolder = new EntityControlsFolder(host, access, commands, entityId, node.Name) });
             }
             else
@@ -90,13 +95,13 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
                 string caption = ShortLabel(text);
                 int textSize = caption.Length > 8 ? 11 : 12;
                 entries.Add(new FolderEntry { SlotIndex = slot, Text = caption, TextSize = textSize,
-                    TextColor = PluginColor.Transparent, Image = FolderIcons.Get(IconFor(node, text), caption, textSize),
+                    Image = FolderIcons.Get(IconFor(node, text)),
                     OnPress = () => Execute(node) });
             }
         }
-        if (_page > 0) entries.Add(new FolderEntry { SlotIndex = host.FolderGrid.SlotForIndex(index++), Text = "Prev", TextSize = 12, TextColor = PluginColor.Transparent, Image = FolderIcons.Get("left", "Prev"),
+        if (_page > 0) entries.Add(new FolderEntry { SlotIndex = host.FolderGrid.SlotForIndex(index++), Text = "Prev", TextSize = 12, Image = FolderIcons.Get("left"),
             OnPress = () => { _page--; Refresh(); return Task.CompletedTask; } });
-        if (_page < maxPage) entries.Add(new FolderEntry { SlotIndex = host.FolderGrid.SlotForIndex(index), Text = "Next", TextSize = 12, TextColor = PluginColor.Transparent, Image = FolderIcons.Get("right", "Next"),
+        if (_page < maxPage) entries.Add(new FolderEntry { SlotIndex = host.FolderGrid.SlotForIndex(index), Text = "Next", TextSize = 12, Image = FolderIcons.Get("right"),
             OnPress = () => { _page++; Refresh(); return Task.CompletedTask; } });
         return entries;
     }

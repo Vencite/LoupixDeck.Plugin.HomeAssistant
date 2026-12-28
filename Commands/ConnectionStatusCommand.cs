@@ -8,6 +8,8 @@ internal sealed class ConnectionStatusCommand(HomeAssistantCommandAccess access,
     public CommandDescriptor Descriptor { get; } = new()
     {
         CommandName = Name, DisplayName = "Connection status", Group = "Home Assistant",
+        ButtonLayout = new() { Mode = ButtonLayoutMode.None },
+        Icon = "\U000F05A9",
         Description = "Show HA connection and the last entity update.",
         ParameterTemplate = string.Empty, HiddenFromMenu = true
     };

@@ -367,6 +367,14 @@ internal static class PluginLifecycleSmoke
         public FolderGridInfo FolderGrid => new(5, 3, 14);
         public DeviceInfo? ActiveDevice => null;
         public bool IsInExclusiveMode => false;
+        public void RequestRequirementsRefresh() { }
+        public void ExecuteCommand(string name, IReadOnlyList<string> parameters) => throw new NotSupportedException();
+        public void RefreshButtonStates(string commandName) { }
+        public void SetAvailable(bool available) { }
+        public void RequestMenuRefresh() { }
+        public void RequestSettingsRefresh() { }
+        public bool Vibrate(HapticPattern pattern) => false;
+        public IPluginInput Input => throw new NotSupportedException();
         public void RequestButtonRefresh(string commandName) { }
         public void ExecuteCommand(string command) { }
         public void OpenFolder(IFolderProvider provider) { }

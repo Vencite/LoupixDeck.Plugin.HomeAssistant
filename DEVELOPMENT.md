@@ -5,7 +5,7 @@ This repository contains the Home Assistant plugin for LoupixDeck.
 ## Requirements
 
 - .NET 10 SDK
-- LoupixDeck.PluginSdk 1.26.0
+- LoupixDeck.PluginSdk 1.39.0
 
 The plugin targets `net10.0`.
 
@@ -53,10 +53,10 @@ A published GitHub Release must use the tag:
 v<plugin.json version>
 ```
 
-For version `0.2.0`, the tag is:
+For version `1.0.0`, the tag is:
 
 ```text
-v0.2.0
+v1.0.0
 ```
 
 A manual `workflow_dispatch` run can be used to validate packaging before publishing a GitHub Release.

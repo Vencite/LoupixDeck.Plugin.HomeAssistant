@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using LoupixDeck.Plugin.HomeAssistant.Commands;
 using LoupixDeck.Plugin.HomeAssistant.HomeAssistant;
-using LoupixDeck.Plugin.HomeAssistant.Rendering;
 using LoupixDeck.PluginSdk;
 
 namespace LoupixDeck.Plugin.HomeAssistant;
@@ -27,6 +26,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
 
     private static readonly string[] EntityCommandNames =
     [
+        CustomButtonCommand.Name,
         ToggleEntityCommand.Name,
         TurnOnEntityCommand.Name,
         TurnOffEntityCommand.Name,
@@ -63,7 +63,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
     {
         Id = "homeassistant",
         Name = "Home Assistant",
-        Version = new Version(0, 2, 0),
+        Version = new Version(1, 0, 0),
         SdkVersion = SdkInfo.Version,
         Author = "Vencite",
         Description = "Control Home Assistant entities directly from LoupixDeck.",
@@ -82,8 +82,14 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
 
     // ───────── IPluginSettingsPage ─────────
 
-    public IReadOnlyList<PluginSettingDescriptor> SettingsSchema { get; } =
+    public IReadOnlyList<PluginSettingDescriptor> SettingsSchema =>
     [
+        new PluginSettingDescriptor
+        {
+            Key = "connectionStatus", Kind = PluginSettingKind.Heading,
+            Label = GetConnectionStatus() ?? "Connected",
+            Status = GetConnectionStatus() is null ? PluginSettingStatus.Ok : PluginSettingStatus.Warning
+        },
         new PluginSettingDescriptor
         {
             Key = UrlSettingKey,
@@ -120,7 +126,6 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
     public override void Initialize(IPluginHost host)
     {
         _host = host;
-        MdiIconCache.IconLoaded += RefreshEntityButtons;
         ScheduleSession(ReadConnectionSettings(), null);
     }
 
@@ -131,7 +136,6 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
     /// </summary>
     public override void Shutdown()
     {
-        MdiIconCache.IconLoaded -= RefreshEntityButtons;
         try
         {
             ShutdownCoreAsync().GetAwaiter().GetResult();
@@ -199,6 +203,12 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
         var access = _commandAccess ??= new HomeAssistantCommandAccess(GetClient, FindEntity, GetConnectionStatus, GetLastEntityUpdate);
         return
         [
+            new CustomButtonCommand(access, () =>
+            {
+                EntityStore? store;
+                lock (_stateSync) store = _store;
+                return store is null ? [] : EntityMenu.Visible(store.GetSnapshot(), store.MenuMetadata);
+            }),
             new ToggleEntityCommand(access),
             new TurnOnEntityCommand(access),
             new TurnOffEntityCommand(access),
@@ -240,6 +250,9 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
         IReadOnlyList<MenuNode> children = store is null || !store.IsInitialized
             ? [new MenuNode { Name = "Not connected" }]
             : EntityMenu.Build(store.GetSnapshot(), store.MenuMetadata);
+
+        if (target.HasFlag(ButtonTargets.TouchButton))
+            children = [new MenuNode { Name = "Custom button", CommandName = CustomButtonCommand.Name }, ..children];
 
         return Task.FromResult<IReadOnlyList<MenuNode>>(
             [new MenuNode { Name = "Home Assistant", Children =
@@ -298,6 +311,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
         lock (_stateSync)
         {
             if (_shuttingDown) return;
+            _pendingRefresh.Add(CustomButtonCommand.Name);
             _pendingRefresh.Add(ShowEntityCommand.Name);
             _pendingRefresh.Add(ConnectionStatusCommand.Name);
             _pendingRefresh.Add(EntityServiceCommand.Name);
@@ -339,6 +353,7 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
                 _refreshScheduled = false;
                 if (_shuttingDown) return;
             }
+            _host?.RefreshButtonStates(CustomButtonCommand.Name);
             foreach (string command in commands) _host?.RequestButtonRefresh(command);
             _commandAccess?.NotifyChanged();
         }
@@ -387,6 +402,9 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
     {
         IPluginHost? host = _host;
         if (host is null || _shuttingDown) return;
+        host.RequestMenuRefresh();
+        host.RequestSettingsRefresh();
+        host.RefreshButtonStates(CustomButtonCommand.Name);
         foreach (string commandName in EntityCommandNames)
             host.RequestButtonRefresh(commandName);
         host.RequestButtonRefresh(BrightnessCommand.Name);
