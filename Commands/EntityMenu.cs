@@ -115,6 +115,15 @@ internal static class EntityMenu
                 Basic();
                 if (EntityCapabilities.Brightness(entity))
                     foreach (int value in new[] { 25, 50, 75, 100 }) Add($"Brightness {value}%", "turn_on", new { brightness_pct = value });
+                if (EntityCapabilities.Strings(entity, "supported_color_modes").Contains("color_temp") &&
+                    EntityCapabilities.Number(entity, "min_color_temp_kelvin") is >= 1 and <= 100000 and var min &&
+                    EntityCapabilities.Number(entity, "max_color_temp_kelvin") is <= 100000 and var max && max > min)
+                {
+                    int warm = (int)Math.Ceiling(min), cool = (int)Math.Floor(max);
+                    if (warm < cool)
+                        foreach (int kelvin in new[] { warm, (warm + cool) / 2, cool }.Distinct())
+                            Add($"{kelvin} K", "turn_on", new { color_temp_kelvin = kelvin });
+                }
                 break;
             case "cover":
                 Feature(1, "Open", "open_cover"); Feature(2, "Close", "close_cover"); Feature(8, "Stop", "stop_cover");

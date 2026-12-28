@@ -45,8 +45,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
     public IReadOnlyList<FolderEntry> BuildEntries()
     {
         HomeAssistantState? entity = access.FindEntity(entityId);
-        if (entity is null) return [new FolderEntry { SlotIndex = 0, Text = "No state", TextSize = 12,
-            Image = FolderIcons.Get("status") }];
+        if (entity is null) return [Tile(host.FolderGrid.SlotForIndex(0), "No state", "information")];
         string label = entity.Domain == "climate" && EntityCapabilities.Number(entity, "temperature") is { } temp
             ? $"{entity.State} · {temp:0.#}°" : entity.State;
         string? connectionStatus = access.Status;
@@ -67,9 +66,9 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
         int capacity = Math.Max(1, host.FolderGrid.TotalSlots - 4);
         int maxPage = actions.Count == 0 ? 0 : (actions.Count - 1) / capacity;
         _page = Math.Min(_page, maxPage);
-        List<FolderEntry> entries = [new() { SlotIndex = host.FolderGrid.SlotForIndex(0),
-            Text = ShortLabel(entity.State == "off" && connectionStatus is null ? "State off" : label), TextSize = 11,
-            Image = FolderIcons.Get(connectionStatus is null ? "status" : "offline") }];
+        List<FolderEntry> entries = [Tile(host.FolderGrid.SlotForIndex(0),
+            ShortLabel(entity.State == "off" && connectionStatus is null ? "State off" : label),
+            connectionStatus is null ? "information" : "wifi-off")];
         int index = 1;
         foreach (MenuNode node in actions.Skip(_page * capacity).Take(capacity))
         {
@@ -83,28 +82,41 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
                     "set_swing_mode" => "Swing ↕",
                     _ => "Swing ↔"
                 };
-                entries.Add(new FolderEntry { SlotIndex = slot, Text = title, TextSize = 12,
-                    Image = FolderIcons.Get("folder"),
-                    OpensFolder = new EntityControlsFolder(host, access, commands, entityId, node.Name) });
+                entries.Add(Tile(slot, title, "folder", folder:
+                    new EntityControlsFolder(host, access, commands, entityId, node.Name)));
             }
             else
             {
                 string text = node.Name[(node.Name.LastIndexOf('·') + 1)..].Trim();
                 if (modeService is "set_swing_mode" or "set_swing_horizontal_mode")
                     text = text[(text.IndexOf(':') + 1)..].Trim();
-                string caption = ShortLabel(text);
-                int textSize = caption.Length > 8 ? 11 : 12;
-                entries.Add(new FolderEntry { SlotIndex = slot, Text = caption, TextSize = textSize,
-                    Image = FolderIcons.Get(IconFor(node, text)),
-                    OnPress = () => Execute(node) });
+                entries.Add(Tile(slot, ShortLabel(text), IconFor(node, text), () => Execute(node)));
             }
         }
-        if (_page > 0) entries.Add(new FolderEntry { SlotIndex = host.FolderGrid.SlotForIndex(index++), Text = "Prev", TextSize = 12, Image = FolderIcons.Get("left"),
-            OnPress = () => { _page--; Refresh(); return Task.CompletedTask; } });
-        if (_page < maxPage) entries.Add(new FolderEntry { SlotIndex = host.FolderGrid.SlotForIndex(index), Text = "Next", TextSize = 12, Image = FolderIcons.Get("right"),
-            OnPress = () => { _page++; Refresh(); return Task.CompletedTask; } });
+        if (_page > 0) entries.Add(Tile(host.FolderGrid.SlotForIndex(index++), "Prev", "arrow-left",
+            () => { _page--; Refresh(); return Task.CompletedTask; }));
+        if (_page < maxPage) entries.Add(Tile(host.FolderGrid.SlotForIndex(index), "Next", "arrow-right",
+            () => { _page++; Refresh(); return Task.CompletedTask; }));
         return entries;
     }
+
+    private static FolderEntry Tile(int slot, string label, string symbol, Func<Task>? press = null,
+        IFolderProvider? folder = null) => new()
+    {
+        SlotIndex = slot, Text = label, TextColor = PluginColor.Transparent, OnPress = press, OpensFolder = folder,
+        Render = canvas =>
+        {
+            int side = Math.Min(canvas.Width, canvas.Height);
+            int size = side / 2;
+            canvas.DrawSymbol(symbol, (canvas.Width - size) / 2, side / 12, size, size, PluginColor.White);
+            int top = canvas.Height * 2 / 3;
+            float font = side * 0.16f;
+            float measured = canvas.MeasureText(label, font);
+            if (measured > canvas.Width * 0.92f) font *= canvas.Width * 0.92f / measured;
+            canvas.DrawText(label, 0, top, canvas.Width, canvas.Height - top, PluginColor.White, font,
+                TextHAlign.Center, TextVAlign.Middle);
+        }
+    };
 
     private static string ShortLabel(string value)
     {
@@ -119,27 +131,28 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
 
     private static string IconFor(MenuNode node, string action) => node.CommandName switch
     {
-        IncreaseTemperatureCommand.Name => "up",
-        DecreaseTemperatureCommand.Name => "down",
+        IncreaseTemperatureCommand.Name => "arrow-up",
+        DecreaseTemperatureCommand.Name => "arrow-down",
         ToggleEntityCommand.Name => "power",
-        TurnOnEntityCommand.Name => "on",
-        TurnOffEntityCommand.Name => "off",
+        TurnOnEntityCommand.Name => "power-on",
+        TurnOffEntityCommand.Name => "power-off",
         ActivateSceneCommand.Name or RunScriptCommand.Name => "play",
-        PressButtonCommand.Name => "press",
+        PressButtonCommand.Name => "gesture-tap",
         _ => action switch
         {
-            "On" => "on", "Off" => "off", "Toggle" => "power",
-            "Open" => "up", "Close" => "down", "Stop" => "stop",
-            "Lock" => "lock", "Unlock" => "unlock", "Press" => "press",
-            "Play" => "play", "Pause" => "pause", "Previous" => "prev", "Next" => "next",
-            "Increase" => "up", "Decrease" => "down",
-            "heat" => "heat", "cool" => "cool", "off" => "off",
-            "auto" => "auto", "fan_only" => "fan", "dry" => "dry",
-            _ when action.StartsWith("Brightness", StringComparison.Ordinal) => "brightness",
-            _ when action.StartsWith("Volume", StringComparison.Ordinal) => "value",
-            _ when action.StartsWith("Position", StringComparison.Ordinal) => "value",
-            _ when action.StartsWith("Speed", StringComparison.Ordinal) => "value",
-            _ => "mode"
+            "On" => "power-on", "Off" => "power-off", "Toggle" => "power",
+            "Open" => "arrow-up", "Close" => "arrow-down", "Stop" => "stop",
+            "Lock" => "lock", "Unlock" => "lock-open", "Press" => "gesture-tap",
+            "Play" => "play", "Pause" => "pause", "Previous" => "skip-previous", "Next" => "skip-next",
+            "Increase" => "arrow-up", "Decrease" => "arrow-down",
+            "heat" => "fire", "cool" => "snowflake", "off" => "power-off",
+            "auto" => "thermostat-auto", "fan_only" => "fan", "dry" => "water-off",
+            _ when action.StartsWith("Brightness", StringComparison.Ordinal) => "brightness-6",
+            _ when action.StartsWith("Volume", StringComparison.Ordinal) => "tune",
+            _ when action.StartsWith("Position", StringComparison.Ordinal) => "tune",
+            _ when action.StartsWith("Speed", StringComparison.Ordinal) => "tune",
+            _ when action.EndsWith(" K", StringComparison.Ordinal) => "thermometer",
+            _ => "cog"
         }
     };
 

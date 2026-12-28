@@ -21,12 +21,39 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
 
     public Task<ParameterForm?> GetForm(ParameterFormRequest request)
     {
-        var choices = entities().OrderBy(e => e.FriendlyName).ThenBy(e => e.EntityId)
+        var visible = entities().ToArray();
+        var choices = visible.OrderBy(e => e.FriendlyName).ThenBy(e => e.EntityId)
             .Select(e => new FormChoice(e.EntityId, $"{e.FriendlyName} ({e.EntityId})")).ToList();
         string? selected = request.Values.GetValueOrDefault("entity");
         if (!string.IsNullOrEmpty(selected) && choices.All(c => c.Value != selected))
             choices.Add(new(selected, selected));
 
+        var icons = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            "lightbulb", "lightbulb-on", "lightbulb-off", "ceiling-light", "desk-lamp", "floor-lamp",
+            "led-strip-variant", "power", "power-plug", "fan", "thermostat", "thermometer", "home",
+            "window-shutter", "lock", "lock-open", "television", "speaker", "robot-vacuum"
+        };
+        foreach (var entity in visible)
+            if (EntityButtonRenderer.ResolveSymbol(entity, null) is { } symbol)
+                icons.Add(symbol);
+        foreach (string key in new[] { "onPick", "offPick" })
+            if (request.Values.GetValueOrDefault(key) is { } saved && saved.StartsWith("mdi:", StringComparison.Ordinal))
+                icons.Add(saved[4..]);
+
+        IEnumerable<FormField> IconFields(string prefix, string label)
+        {
+            string mode = request.Values.GetValueOrDefault(prefix + "Pick",
+                string.IsNullOrWhiteSpace(request.Values.GetValueOrDefault(prefix + "Icon")) ? "auto" : "custom");
+            yield return new()
+            {
+                Name = prefix + "Pick", Label = label + " icon", Kind = FormFieldKind.Choice, Value = mode,
+                Choices = [new("auto", "Home Assistant"), new("custom", "Custom MDI…"),
+                    ..icons.Select(i => new FormChoice("mdi:" + i, i))]
+            };
+            if (mode == "custom")
+                yield return new() { Name = prefix + "Icon", Label = label + " MDI", Placeholder = "mdi:lightbulb" };
+        }
         FormField Check(string name, string label, string fallback = "true") => new()
         {
             Name = name, Label = label, Kind = FormFieldKind.Check, Value = request.Values.GetValueOrDefault(name, fallback)
@@ -41,7 +68,7 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
             Fields =
             [
                 new() { Name = "entity", Label = "Entity", Kind = FormFieldKind.Choice, Required = true, Choices = choices },
-                Check("toggle", "Toggle on press (supported entities only)", "false"),
+                Check("toggle", "Toggle on press", "false"),
                 new() { Name = "label", Label = "Label", Placeholder = "Entity name" },
                 Check("showLabel", "Show label"), Size("labelSize", "Label size", "13"),
                 Check("showState", "Show state"), Size("stateSize", "State size", "11"),
@@ -49,10 +76,10 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
                     Choices = Enum.GetNames<ButtonLayout>().Select(n => new FormChoice(n, n)).ToArray(),
                     Value = request.Values.GetValueOrDefault("layout", "Auto") },
                 Check("showIcon", "Show icon"),
-                new() { Name = "onIcon", Label = "Active icon", Placeholder = "mdi:lightbulb-on" },
-                new() { Name = "offIcon", Label = "Inactive icon", Placeholder = "mdi:lightbulb-off" },
-                new() { Name = "onColor", Label = "Active icon color", Placeholder = "#RRGGBB" },
-                new() { Name = "offColor", Label = "Inactive icon color", Placeholder = "#RRGGBB" }
+                ..IconFields("on", "Active"),
+                ..IconFields("off", "Inactive"),
+                new() { Name = "onColor", Label = "Active color", Placeholder = "#RRGGBB" },
+                new() { Name = "offColor", Label = "Inactive color", Placeholder = "#RRGGBB" }
             ]
         });
     }
@@ -81,7 +108,13 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
         bool Show(string key) => !bool.TryParse(values.GetValueOrDefault(key), out bool show) || show;
         int Size(string key, int fallback) => int.TryParse(values.GetValueOrDefault(key), out int size) && size is >= 8 and <= 18 ? size : fallback;
         string prefix = State(entity, status).ToLowerInvariant();
-        return new(values.GetValueOrDefault("label"), values.GetValueOrDefault(prefix + "Icon"),
+        string? icon = values.GetValueOrDefault(prefix + "Pick") switch
+        {
+            null or "custom" => values.GetValueOrDefault(prefix + "Icon"),
+            "auto" => null,
+            var picked => picked
+        };
+        return new(values.GetValueOrDefault("label"), icon,
             Show("showIcon"), Size("stateSize", 11), Size("labelSize", 13), Show("showLabel"), Show("showState"),
             Enum.TryParse(values.GetValueOrDefault("layout"), out ButtonLayout layout) ? layout : ButtonLayout.Auto,
             ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")));

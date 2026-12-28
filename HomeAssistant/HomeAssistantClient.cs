@@ -116,7 +116,8 @@ public sealed class HomeAssistantClient(IPluginLogger logger) : IAsyncDisposable
             entities[id] = new HomeAssistantMenuEntity(
                 ReadOptionalString(entry, "area_id"), ReadOptionalString(entry, "device_id"),
                 ReadOptionalString(entry, "name"), ReadOptionalString(entry, "icon"),
-                HasValue(entry, "hidden_by"), HasValue(entry, "disabled_by"), HasValue(entry, "entity_category"));
+                HasValue(entry, "hidden_by"), HasValue(entry, "disabled_by"), HasValue(entry, "entity_category"),
+                ReadOptionalString(entry, "platform"), ReadOptionalString(entry, "translation_key"));
         }
 
         var deviceAreas = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -136,7 +137,27 @@ public sealed class HomeAssistantClient(IPluginLogger logger) : IAsyncDisposable
             string? name = ReadOptionalString(entry, "name");
             if (id is not null && name is not null) areaNames[id] = name;
         }
-        return new HomeAssistantMenuMetadata(entities, deviceAreas, areaNames);
+        return new HomeAssistantMenuMetadata(entities, deviceAreas, areaNames)
+        {
+            ComponentIcons = await GetIconsAsync("entity_component", cancellationToken).ConfigureAwait(false),
+            PlatformIcons = await GetIconsAsync("entity", cancellationToken).ConfigureAwait(false)
+        };
+    }
+
+    private async Task<JsonElement> GetIconsAsync(string category, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            (_, JsonElement result) = await SendRequestAsync(
+                id => new { id, type = "frontend/get_icons", category }, false, timeout.Token).ConfigureAwait(false);
+            if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("resources", out var icons) &&
+                icons.ValueKind == JsonValueKind.Object) return icons;
+        }
+        catch (HomeAssistantRequestException) { /* Optional on older servers. */ }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+        return default;
     }
 
     private static bool HasValue(JsonElement entry, string name) =>

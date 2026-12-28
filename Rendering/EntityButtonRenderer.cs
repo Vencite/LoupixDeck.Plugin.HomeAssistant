@@ -185,7 +185,7 @@ internal static class EntityButtonRenderer
     /// Resolves the symbol for the indicator zone without any network I/O: an explicit per-button
     /// icon wins, then the entity's own icon, device class and domain defaults.
     /// </summary>
-    private static string? ResolveSymbol(HomeAssistantState? state, string? iconOverride)
+    internal static string? ResolveSymbol(HomeAssistantState? state, string? iconOverride)
     {
         string? custom = SupportedSymbol(iconOverride);
         if (custom is not null) return custom;
@@ -200,6 +200,7 @@ internal static class EntityButtonRenderer
             if (custom is not null) return custom;
         }
         if (state is null) return null;
+        if (SupportedSymbol(state.FrontendIcon) is { } resolved) return resolved;
         if (state.Attributes.ValueKind == System.Text.Json.JsonValueKind.Object &&
             state.Attributes.TryGetProperty("device_class", out System.Text.Json.JsonElement deviceClass) &&
             deviceClass.ValueKind == System.Text.Json.JsonValueKind.String)
@@ -237,7 +238,7 @@ internal static class EntityButtonRenderer
     private static string? SupportedSymbol(string? icon)
     {
         string? id = Commands.ButtonDisplayOptions.StripMdiPrefix(icon);
-        if (id is null || id.Length > 80) return null;
+        if (id is null || id.Length > 80 || id.Equals("auto", StringComparison.OrdinalIgnoreCase)) return null;
         string name = id.StartsWith("mdil:", StringComparison.Ordinal) ? id[5..] : id;
         return name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
             ? id.ToLowerInvariant() : null;

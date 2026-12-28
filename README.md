@@ -55,7 +55,7 @@ Open the LoupixDeck command picker and choose:
 
 The available actions are generated from the entities and capabilities reported by Home Assistant.
 
-For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck.
+For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck. Lights that report adjustable white and Kelvin limits offer warm, midpoint and cool presets within their range.
 
 A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update.
 
@@ -63,7 +63,7 @@ A `Connection status` command is also available. It shows the current Home Assis
 
 Choose **Home Assistant > Custom button** and select an entity from the list. The button displays its state by default. Enable **Toggle on press** for lights, switches, fans, groups, automations, humidifiers, input booleans or sirens.
 
-Use the sliders to adjust label and state sizes. You can set different MDI icons and colors for active and inactive states. Leave them blank to use automatic styling. Each button switches independently between On, Off and Unavailable.
+Use the sliders to adjust label and state sizes. You can set different MDI icons and colors for active and inactive states. Choose **Home Assistant** to follow the entity icon, select a symbol from the list, or choose **Custom MDI** to enter a name. Leave colors blank for automatic styling. Each button switches independently between On, Off and Unavailable.
 
 To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
 
@@ -86,6 +86,8 @@ Entity buttons can use the automatic Home Assistant presentation or override it 
 | `ShowState` | Show or hide the current state |
 | `Layout` | Choose the icon and text arrangement |
 | `IconColor` | Override the icon color with `#RRGGBB` |
+
+Existing buttons with a blank or `auto` icon follow Home Assistant registry, state and frontend icons after synchronization. Explicit button icons take priority. Dashboard card overrides are local to the dashboard.
 
 MDI icon names can be entered with the `mdi:` prefix, for example `mdi:television`.
 

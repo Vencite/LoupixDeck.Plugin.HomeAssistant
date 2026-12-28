@@ -135,7 +135,7 @@ internal static class EntityStoreSmoke
         async Task AnswerRegistryRequestsAsync(WebSocket socket)
         {
             foreach (string type in new[] { "config/entity_registry/list", "config/device_registry/list",
-                         "config/area_registry/list" })
+                         "config/area_registry/list", "frontend/get_icons", "frontend/get_icons" })
             {
                 int id = await ReadRequestIdAsync(socket, type);
                 await SendAsync(socket, new { id, type = "result", success = true, result = Array.Empty<object>() });

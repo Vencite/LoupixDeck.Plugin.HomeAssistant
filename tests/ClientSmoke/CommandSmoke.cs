@@ -7,7 +7,6 @@ using LoupixDeck.Plugin.HomeAssistant;
 using LoupixDeck.Plugin.HomeAssistant.Commands;
 using LoupixDeck.Plugin.HomeAssistant.Rendering;
 using LoupixDeck.PluginSdk;
-using SkiaSharp;
 
 /// <summary>
 /// Checks the command layer against a synthetic Home Assistant server: dynamic entity submenus, the
@@ -121,7 +120,7 @@ internal static class CommandSmoke
         await dial.ApplyReset(Context(host, "light.desk"));
         Check(server.Calls.Last().Service == "toggle", "dial press toggles the light");
         MenuNode dimmer = domains.Where(child => child.Name == "Lights").SelectMany(child => child.Children).Single(child => child.Name == "Desk");
-        Check(dimmer.Children.Count == 8, "dimmable light offers a folder and brightness presets");
+        Check(dimmer.Children.Count == 11, "dimmable light offers a folder and brightness presets");
         var serviceCommand = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.EntityService");
         MenuNode brightnessLeaf = dimmer.Children.First(child => child.CommandName == serviceCommand.Descriptor.CommandName);
         Check(brightnessLeaf.Parameters["EntityId"] == "light.desk" &&
@@ -167,6 +166,12 @@ internal static class CommandSmoke
                 $"{domain} has a dynamic controls folder");
         MenuNode climate = domains.Single(domain => domain.Name == "Climate").Children.Single();
         var openControls = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.OpenEntityControls");
+        await openControls.Execute(Context(host, HostParameters(openControls, dimmer.Children.First())));
+        var kelvin = host.OpenedFolder!.BuildEntries().Where(e => e.Text.EndsWith(" K")).ToArray();
+        Check(kelvin.Select(e => e.Text).SequenceEqual(["2200 K", "4350 K", "6500 K"]), "lamp-specific white presets");
+        await kelvin[1].OnPress!();
+        Check(server.LastRequest.GetProperty("service_data").GetProperty("color_temp_kelvin").GetInt32() == 4350,
+            "folder sets white temperature in kelvin");
         await openControls.Execute(Context(host, HostParameters(openControls, climate.Children.First())));
         Check(host.OpenedFolder is not null, "controls command opens a native SDK folder");
         IFolderProvider folder = host.OpenedFolder!;
@@ -177,13 +182,13 @@ internal static class CommandSmoke
               folderEntries.Any(entry => entry.Text == "Swing ↔" && entry.OpensFolder is not null) &&
               folderEntries.Any(entry => entry.Text == "Temp +") &&
               folderEntries.Any(entry => entry.Text == "Temp −"), "climate folder exposes live modes, swing and temperature steps");
-        Check(folderEntries.All(entry => entry.Text.Length <= 10 && entry.Image is { Length: > 8 } image &&
-            image[0] == 0x89 && image[1] == (byte)'P'), "folder entries use short labels and embedded PNG icons");
         foreach (FolderEntry entry in folderEntries)
         {
-            using SKBitmap? bitmap = SKBitmap.Decode(entry.Image);
-            Check(bitmap is not null && bitmap.Pixels.Any(pixel => pixel.Alpha > 0) &&
-                entry.TextColor.A == 255, $"folder tile {entry.Text} uses a built-in icon and native host text");
+            var tile = new RecordingCanvas();
+            entry.Render!(tile);
+            Check(entry.TextColor.A == 0 && tile.SymbolSize == Math.Min(tile.Width, tile.Height) / 2 &&
+                tile.IndicatorBottom < tile.Texts.Single().Top && tile.Texts.Single().Text == entry.Text,
+                "folder captions are below uniform symbols");
         }
         FolderEntry up = folderEntries.Single(entry => entry.Text == "Temp +");
         await up.OnPress!();
@@ -193,7 +198,7 @@ internal static class CommandSmoke
         var modeFolder = modesEntry.OpensFolder!;
         FolderEntry[] modeEntries = modeFolder.BuildEntries().ToArray();
         Check(modeEntries.Any(entry => entry.Text == "heat") &&
-            modeEntries.All(entry => entry.Text != "off" && entry.Image is { Length: > 8 }),
+            modeEntries.All(entry => entry.Text != "off" && entry.Render is not null),
             "HVAC modes have icons and do not duplicate the dedicated Off action");
         Check(folderEntries.Count(entry => entry.Text == "Off") == 1, "climate has one Off action");
         FolderEntry[] verticalSwing = folderEntries.Single(entry => entry.Text == "Swing ↕").OpensFolder!.BuildEntries().ToArray();
@@ -215,7 +220,7 @@ internal static class CommandSmoke
         Check(mediaEntries[0].Text == "State off" && mediaEntries.Count(entry => entry.Text == "Off") == 1,
             "media status is distinct from its single Off action");
         FolderEntry[] mediaActions = mediaEntries.Where(entry => entry.Text is "Play" or "Pause" or "Stop" or "Prev" or "Next").ToArray();
-        Check(mediaActions.Length > 0 && mediaActions.All(entry => entry.Image is { Length: > 8 }),
+        Check(mediaActions.Length > 0 && mediaActions.All(entry => entry.Render is not null),
             "media controls have action icons");
         IFolderProvider? previousFolder = host.OpenedFolder;
         var brokenFolder = new OpenEntityControlsCommand(
@@ -295,6 +300,11 @@ internal static class CommandSmoke
         });
         Check(form!.Fields.Single(f => f.Name == "entity").Choices.Any(c => c.Value == "light.desk"),
             "form offers cached entities");
+        Check(form.Fields.Single(f => f.Name == "onPick").Choices.Any(c => c.Value == "mdi:desk-lamp"),
+            "icon selector offers HA icons");
+        var chosen = new RecordingCanvas();
+        custom.RenderImage(Context(host, """{"entity":"light.office","onPick":"mdi:home"}"""), chosen);
+        Check(chosen.Symbols.Contains("home"), "picker overrides automatic icon");
         var desk = Context(host, """{"entity":"light.desk","onIcon":"mdi:ceiling-light","onColor":"#112233"}""");
         var kettle = Context(host, """{"entity":"switch.kettle"}""");
         Check(custom.GetButtonState(desk) == "On" && custom.GetButtonState(kettle) == "Off" &&
@@ -318,7 +328,7 @@ internal static class CommandSmoke
         // Rendering reads the cached state and stays synchronous.
         var activeCanvas = new RecordingCanvas();
         bool rendered = ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office"), activeCanvas);
-        Check(rendered && activeCanvas.TextDraws == 2 && activeCanvas.Symbols.Contains("lightbulb-on"), "active light renders its domain icon");
+        Check(rendered && activeCanvas.TextDraws == 2 && activeCanvas.Symbols.Contains("floor-lamp"), "legacy button follows HA platform icons");
 
         var inactiveCanvas = new RecordingCanvas();
         ((IDisplayImageCommand)toggle).RenderImage(Context(host, "switch.kettle"), inactiveCanvas);
@@ -602,12 +612,18 @@ internal static class CommandSmoke
                             Interlocked.Increment(ref _stateRequests);
                             await SendAsync(socket, new { id, type = "result", success = true, result = States() });
                             break;
+                        case "frontend/get_icons":
+                            object resources = message.RootElement.GetProperty("category").GetString() == "entity_component"
+                                ? new { light = new { _ = new { @default = "mdi:lightbulb", state = new { off = "mdi:lightbulb-off" } } } }
+                                : new { demo = new { light = new { lamp = new { state = new { on = "mdi:floor-lamp" } } } } };
+                            await SendAsync(socket, new { id, type = "result", success = true, result = new { resources } });
+                            break;
                         case "config/entity_registry/list":
                             Interlocked.Increment(ref _registryRequests);
                             await SendAsync(socket, new { id, type = "result", success = true, result = new object[]
                             {
                                 new { entity_id = "light.office", area_id = "office", device_id = (string?)null,
-                                    name = "Office Light", icon = (string?)null, hidden_by = (string?)null,
+                                    name = "Office Light", platform = "demo", translation_key = "lamp", icon = (string?)null, hidden_by = (string?)null,
                                     disabled_by = (string?)null, entity_category = (string?)null },
                                 new { entity_id = "sensor.temp", area_id = "garden", device_id = (string?)null,
                                     name = "Temperature", icon = (string?)null, hidden_by = (string?)null,
@@ -689,7 +705,9 @@ internal static class CommandSmoke
             var attributes = new Dictionary<string, object> { ["friendly_name"] = friendlyName };
             if (entityId == "light.desk")
             {
-                attributes["supported_color_modes"] = new[] { "brightness" };
+                attributes["supported_color_modes"] = new[] { "color_temp" };
+                attributes["min_color_temp_kelvin"] = 2200;
+                attributes["max_color_temp_kelvin"] = 6500;
                 attributes["brightness"] = 128;
             }
             if (entityId == "climate.hall")

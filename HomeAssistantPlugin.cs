@@ -207,7 +207,9 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
             {
                 EntityStore? store;
                 lock (_stateSync) store = _store;
-                return store is null ? [] : EntityMenu.Visible(store.GetSnapshot(), store.MenuMetadata);
+                if (store is null) return [];
+                var metadata = store.MenuMetadata;
+                return EntityMenu.Visible(store.GetSnapshot(), metadata).Select(state => WithIcons(state, metadata));
             }),
             new ToggleEntityCommand(access),
             new TurnOnEntityCommand(access),
@@ -296,8 +298,13 @@ public sealed class HomeAssistantPlugin : LoupixPlugin, IPluginSettingsPage, IMe
         EntityStore? store;
         lock (_stateSync) store = _store;
         if (store is null || !store.TryGet(entityId, out HomeAssistantState? state) || state is null) return null;
-        return store.MenuMetadata.Entities.TryGetValue(entityId, out HomeAssistantMenuEntity? info)
-            ? state with { RegistryIcon = info.Icon } : state;
+        return WithIcons(state, store.MenuMetadata);
+    }
+
+    private static HomeAssistantState WithIcons(HomeAssistantState state, HomeAssistantMenuMetadata metadata)
+    {
+        metadata.Entities.TryGetValue(state.EntityId, out var info);
+        return state with { RegistryIcon = info?.Icon, FrontendIcon = metadata.IconFor(state, info) };
     }
 
     /// <summary>
