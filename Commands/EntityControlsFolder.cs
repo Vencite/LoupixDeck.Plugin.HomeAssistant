@@ -1,14 +1,36 @@
 using LoupixDeck.Plugin.HomeAssistant.HomeAssistant;
 using LoupixDeck.PluginSdk;
+using LoupixDeck.Plugin.HomeAssistant.Rendering;
 
 namespace LoupixDeck.Plugin.HomeAssistant.Commands;
 
 internal sealed class OpenEntityControlsCommand(HomeAssistantCommandAccess access,
-    Func<IEnumerable<IPluginCommand>> commands) : EntityCommand(access)
+    Func<IEnumerable<IPluginCommand>> commands) : EntityCommand(access), IParameterFormCommand
 {
     public const string Name = "HomeAssistant.OpenEntityControls";
     public override CommandDescriptor Descriptor { get; } = Describe(Name, "Open entity controls", "Open live controls for this entity.");
     protected override string? DefaultLabel => "Controls";
+    public Task<ParameterForm?> GetForm(ParameterFormRequest request) => Task.FromResult<ParameterForm?>(new()
+    {
+        Fields = [new() { Name = "iconSize", Label = "Icon size", Kind = FormFieldKind.Slider,
+            Minimum = 50, Maximum = 100, Step = 1, Value = request.Values.GetValueOrDefault("iconSize", "100") },
+            ..ButtonOffset.Fields(request, "Icon", "Label", "State")]
+    });
+
+    protected override ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity, string? status)
+    {
+        var options = base.DisplayOptions(ctx, entity, status);
+        if (ctx.Parameters.Length < Descriptor.Parameters.Count) return options;
+        var values = ParameterFormValues.Parse(ctx.Parameters[Descriptor.Parameters.Count - 1]);
+        return options with
+        {
+            IconSizePercent = int.TryParse(values.GetValueOrDefault("iconSize"), out int size) && size is >= 50 and <= 100 ? size : 100,
+            IconOffset = ButtonOffset.Read(values, "icon"),
+            LabelOffset = ButtonOffset.Read(values, "label"),
+            StateOffset = ButtonOffset.Read(values, "state")
+        };
+    }
+
     protected override Task CallAsync(HomeAssistantClient client, string entityId, string[] parameters) => Task.CompletedTask;
     public override Task Execute(CommandContext ctx)
     {
@@ -109,7 +131,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
         {
             int side = Math.Min(canvas.Width, canvas.Height);
             int size = side / 2;
-            canvas.DrawSymbol(symbol, (canvas.Width - size) / 2, side / 12, size, size, PluginColor.White);
+            SymbolRenderer.Draw(canvas, symbol, canvas.Width / 2, side / 12 + size / 2, size, PluginColor.White);
             int top = canvas.Height * 2 / 3;
             float font = side * 0.16f * (labelSize / 13f);
             float measured = canvas.MeasureText(label, font);

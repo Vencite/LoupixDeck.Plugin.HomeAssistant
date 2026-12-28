@@ -118,9 +118,7 @@ internal static class EntityButtonRenderer
                 int percent = options?.IconSizePercent ?? 100;
                 int Scale(int pixels) => (pixels * percent + 50) / 100;
                 int iconSize = Scale(iconHeight - 4);
-                int iconX = centerX - iconSize / 2;
-                int iconY = centerY - iconSize / 2;
-                if (symbol is not null) canvas.DrawSymbol(symbol, iconX, iconY, iconSize, iconSize, iconColor);
+                if (symbol is not null) SymbolRenderer.Draw(canvas, symbol, centerX, centerY, iconSize, iconColor);
                 else if (active) canvas.FillCircle(centerX, centerY, Scale(radius), iconColor);
                 else canvas.DrawCircle(centerX, centerY, Scale(radius), Scale(stroke), iconColor);
                 cursor += iconHeight;

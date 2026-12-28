@@ -166,7 +166,20 @@ internal static class CommandSmoke
                 $"{domain} has a dynamic controls folder");
         MenuNode climate = domains.Single(domain => domain.Name == "Climate").Children.Single();
         var openControls = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.OpenEntityControls");
-        await openControls.Execute(Context(host, HostParameters(openControls, dimmer.Children.First())));
+        var folderArgs = HostParameters(openControls, dimmer.Children.First());
+        folderArgs[3] = "mdi:thermometer";
+        var legacyFolder = new RecordingCanvas();
+        ((IDisplayImageCommand)openControls).RenderImage(Context(host, folderArgs[..^1]), legacyFolder);
+        Check(legacyFolder.SymbolSize * 2 == legacyFolder.IndicatorBottom - legacyFolder.IndicatorTop,
+            "a narrow thermometer retains its proportions on legacy folder buttons");
+        folderArgs[^1] = """{"positioning":true,"iconY":3,"labelY":-4,"stateY":-2,"iconSize":50}""";
+        var adjustedFolder = new RecordingCanvas();
+        ((IDisplayImageCommand)openControls).RenderImage(Context(host, folderArgs), adjustedFolder);
+        Check(adjustedFolder.IndicatorBottom - adjustedFolder.IndicatorTop == legacyFolder.SymbolSize &&
+            adjustedFolder.IndicatorTop + adjustedFolder.IndicatorBottom == legacyFolder.IndicatorTop + legacyFolder.IndicatorBottom + 6 &&
+            adjustedFolder.Texts[0].Top == legacyFolder.Texts[0].Top - 2 &&
+            adjustedFolder.Texts[1].Top == legacyFolder.Texts[1].Top - 4, "folder button supports independent positioning");
+        await openControls.Execute(Context(host, folderArgs));
         var kelvin = host.OpenedFolder!.BuildEntries().Where(e => e.Text.EndsWith(" K")).ToArray();
         Check(kelvin.Select(e => e.Text).SequenceEqual(["2200 K", "4350 K", "6500 K"]), "lamp-specific white presets");
         await kelvin[1].OnPress!();
@@ -335,8 +348,13 @@ internal static class CommandSmoke
                 scaled.IndicatorTop + expected / 2 == customCanvas.IndicatorTop + customCanvas.SymbolSize / 2,
                 "icon scaling preserves text and symbol center");
         }
+        var withoutLabel = new RecordingCanvas();
+        custom.RenderImage(Context(host, """{"entity":"light.desk","showLabel":false,"onIcon":"mdi:flash"}"""), withoutLabel);
+        Check(withoutLabel.IndicatorBottom < withoutLabel.Texts.Single().Top &&
+            withoutLabel.SymbolSize * 2 == withoutLabel.IndicatorBottom - withoutLabel.IndicatorTop,
+            "a narrow flash stays above the state when the label is hidden");
         var moved = new RecordingCanvas();
-        custom.RenderImage(Context(host, """{"entity":"light.desk","positioning":true,"iconX":-4,"iconY":3,"labelX":7,"labelY":-2,"stateX":5,"stateY":1}"""), moved);
+        custom.RenderImage(Context(host, """{"entity":"light.desk","onIcon":"mdi:ceiling-light","positioning":true,"iconX":-4,"iconY":3,"labelX":7,"labelY":-2,"stateX":5,"stateY":1}"""), moved);
         Check(moved.SymbolLeft == customCanvas.SymbolLeft - 4 && moved.IndicatorTop == customCanvas.IndicatorTop + 3 &&
             moved.Texts[0].Left == customCanvas.Texts[0].Left + 5 && moved.Texts[0].Top == customCanvas.Texts[0].Top + 1 &&
             moved.Texts[1].Left == customCanvas.Texts[1].Left + 7 && moved.Texts[1].Top == customCanvas.Texts[1].Top - 2,

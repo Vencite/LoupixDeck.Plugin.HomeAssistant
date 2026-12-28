@@ -57,7 +57,7 @@ The available actions are generated from the entities and capabilities reported 
 
 For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck. Lights that report adjustable white and Kelvin limits offer warm, midpoint and cool presets within their range.
 
-The **LabelSize** setting on a controls folder also scales the captions inside it, including subfolders. Long captions shrink to fit.
+On an existing **Controls folder** button, use **Position** to resize the icon or move the icon, label and state independently. The **LabelSize** setting on a controls folder also scales the captions inside it, including subfolders. Long captions shrink to fit.
 
 A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update. Use **Status size** and **Time size** to adjust the two lines independently.
 
@@ -69,7 +69,7 @@ Use the sliders to adjust label and state sizes. **Icon size** scales the icon f
 
 To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
 
-Enable **Advanced** in Custom button or Connection status to shift each element by up to 90 pixels per axis. Positive X moves right and positive Y moves down. Large offsets can move content off the key. Disable Advanced to restore the automatic layout.
+Enable **Advanced** in Custom button, Controls folder or Connection status to shift each element by up to 90 pixels per axis. Positive X moves right and positive Y moves down. Large offsets can move content off the key. Disable Advanced to restore the automatic layout.
 
 ## Button customization
 

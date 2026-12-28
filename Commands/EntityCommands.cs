@@ -63,12 +63,14 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
     protected virtual ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity, string? status)
     {
         ButtonDisplayOptions options = ButtonDisplayOptions.FromParameters(ctx.Parameters.Take(6).ToArray());
-        if (ctx.Parameters.Length == Descriptor.Parameters.Count)
+        int count = Descriptor.Parameters.Count;
+        if (Descriptor.Parameters[^1].IsForm) count--;
+        if (ctx.Parameters.Length == count || ctx.Parameters.Length == Descriptor.Parameters.Count)
         {
-            if (bool.TryParse(ctx.Parameters[^4], out bool showLabel)) options = options with { ShowLabel = showLabel };
-            if (bool.TryParse(ctx.Parameters[^3], out bool showState)) options = options with { ShowState = showState };
-            if (Enum.TryParse(ctx.Parameters[^2], true, out ButtonLayout layout)) options = options with { Layout = layout };
-            options = options with { IconColor = ButtonDisplayOptions.ParseIconColor(ctx.Parameters[^1]) };
+            if (bool.TryParse(ctx.Parameters[count - 4], out bool showLabel)) options = options with { ShowLabel = showLabel };
+            if (bool.TryParse(ctx.Parameters[count - 3], out bool showState)) options = options with { ShowState = showState };
+            if (Enum.TryParse(ctx.Parameters[count - 2], true, out ButtonLayout layout)) options = options with { Layout = layout };
+            options = options with { IconColor = ButtonDisplayOptions.ParseIconColor(ctx.Parameters[count - 1]) };
         }
         if (options.Label is null && DefaultLabel is not null) options = options with { Label = DefaultLabel };
         return options;
@@ -98,7 +100,8 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
         Description = description,
         ParameterTemplate = "({EntityId},{ShowIcon},{Label},{Icon},{StateSize (8-18)},{LabelSize (8-18)}" +
             string.Concat(extra.Select(parameter => ",{" + parameter.Name + "}")) +
-            ",{ShowLabel},{ShowState},{Layout},{IconColor (#RRGGBB)})",
+            ",{ShowLabel},{ShowState},{Layout},{IconColor (#RRGGBB)}" +
+            (commandName == OpenEntityControlsCommand.Name ? ",{Position})" : ")"),
         Parameters =
         [
             new CommandParameter("EntityId", typeof(string)),
@@ -113,7 +116,10 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
             new CommandParameter("ShowLabel", typeof(bool)) { DefaultValue = "True" },
             new CommandParameter("ShowState", typeof(bool)) { DefaultValue = "True" },
             new CommandParameter("Layout", typeof(ButtonLayout)) { DefaultValue = "Auto" },
-            new CommandParameter("IconColor (#RRGGBB)", typeof(string)) { DefaultValue = "auto" }
+            new CommandParameter("IconColor (#RRGGBB)", typeof(string)) { DefaultValue = "auto" },
+            ..commandName == OpenEntityControlsCommand.Name
+                ? new[] { new CommandParameter("Position", typeof(string)) { IsForm = true, DefaultValue = "{}" } }
+                : Array.Empty<CommandParameter>()
         ],
         HiddenFromMenu = true
     };
