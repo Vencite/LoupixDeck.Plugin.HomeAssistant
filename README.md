@@ -57,7 +57,9 @@ The available actions are generated from the entities and capabilities reported 
 
 For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck. Lights that report adjustable white and Kelvin limits offer warm, midpoint and cool presets within their range.
 
-A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update.
+The **LabelSize** setting on a controls folder also scales the captions inside it, including subfolders. Long captions shrink to fit.
+
+A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update. Use **Status size** and **Time size** to adjust the two lines independently.
 
 ## Custom touch button
 

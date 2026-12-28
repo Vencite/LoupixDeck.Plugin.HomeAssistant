@@ -13,7 +13,8 @@ internal sealed class OpenEntityControlsCommand(HomeAssistantCommandAccess acces
     public override Task Execute(CommandContext ctx)
     {
         if (ctx.Parameters.Length == 0 || !HomeAssistantIdentifiers.IsEntityId(ctx.Parameters[0])) return Task.CompletedTask;
-        var folder = new EntityControlsFolder(ctx.Host, Access, commands, ctx.Parameters[0]);
+        var options = ButtonDisplayOptions.FromParameters(ctx.Parameters.Take(6).ToArray());
+        var folder = new EntityControlsFolder(ctx.Host, Access, commands, ctx.Parameters[0], options.LabelTextSize ?? 13);
         try { _ = folder.BuildEntries(); }
         catch (Exception ex)
         {
@@ -26,7 +27,7 @@ internal sealed class OpenEntityControlsCommand(HomeAssistantCommandAccess acces
 }
 
 internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantCommandAccess access,
-    Func<IEnumerable<IPluginCommand>> commands, string entityId, string? modeService = null) : IFolderProvider
+    Func<IEnumerable<IPluginCommand>> commands, string entityId, float labelSize, string? modeService = null) : IFolderProvider
 {
     private int _page;
     public string Title => modeService switch
@@ -83,7 +84,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
                     _ => "Swing ↔"
                 };
                 entries.Add(Tile(slot, title, "folder", folder:
-                    new EntityControlsFolder(host, access, commands, entityId, node.Name)));
+                    new EntityControlsFolder(host, access, commands, entityId, labelSize, node.Name)));
             }
             else
             {
@@ -100,7 +101,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
         return entries;
     }
 
-    private static FolderEntry Tile(int slot, string label, string symbol, Func<Task>? press = null,
+    private FolderEntry Tile(int slot, string label, string symbol, Func<Task>? press = null,
         IFolderProvider? folder = null) => new()
     {
         SlotIndex = slot, Text = label, TextColor = PluginColor.Transparent, OnPress = press, OpensFolder = folder,
@@ -110,7 +111,7 @@ internal sealed class EntityControlsFolder(IPluginHost host, HomeAssistantComman
             int size = side / 2;
             canvas.DrawSymbol(symbol, (canvas.Width - size) / 2, side / 12, size, size, PluginColor.White);
             int top = canvas.Height * 2 / 3;
-            float font = side * 0.16f;
+            float font = side * 0.16f * (labelSize / 13f);
             float measured = canvas.MeasureText(label, font);
             if (measured > canvas.Width * 0.92f) font *= canvas.Width * 0.92f / measured;
             canvas.DrawText(label, 0, top, canvas.Width, canvas.Height - top, PluginColor.White, font,

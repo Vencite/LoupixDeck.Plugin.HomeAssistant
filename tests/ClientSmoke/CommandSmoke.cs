@@ -190,6 +190,11 @@ internal static class CommandSmoke
                 tile.IndicatorBottom < tile.Texts.Single().Top && tile.Texts.Single().Text == entry.Text,
                 "folder captions are below uniform symbols");
         }
+        var smallFolder = new EntityControlsFolder(host, new HomeAssistantCommandAccess(() => null, _ => null),
+            () => commands, "light.desk", 8);
+        var smallTile = new RecordingCanvas();
+        smallFolder.BuildEntries().Single().Render!(smallTile);
+        Check(smallTile.Texts.Single().FontSize < smallTile.Width * 0.16f, "folder respects smaller label size");
         FolderEntry up = folderEntries.Single(entry => entry.Text == "Temp +");
         await up.OnPress!();
         Check(server.LastRequest.GetProperty("service_data").GetProperty("temperature").GetDouble() == 21.5,
@@ -286,6 +291,9 @@ internal static class CommandSmoke
             connectionCanvas.Texts.Any(text => text.Text == "Connected") &&
             connectionCanvas.Texts.Any(text => text.Text.Contains(':')),
             "connection tile shows live status and last entity update time");
+        var smaller = new RecordingCanvas();
+        connection.RenderImage(Context(host, """{"statusSize":8,"timeSize":9}"""), smaller);
+        Check(smaller.Texts[0].FontSize == 8 && smaller.Texts[1].FontSize == 9, "status and time scale independently");
         Check(connectionCanvas.IndicatorTop >= connectionCanvas.Height / 5 &&
             connectionCanvas.Texts.Single(text => text.Text == "Connected").Top >= connectionCanvas.Height / 2 &&
             connectionCanvas.Texts.Single(text => text.Text.Contains(':')).Top >= connectionCanvas.Height * 3 / 4,
