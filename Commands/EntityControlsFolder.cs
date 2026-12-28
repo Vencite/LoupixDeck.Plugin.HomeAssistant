@@ -5,38 +5,19 @@ using LoupixDeck.Plugin.HomeAssistant.Rendering;
 namespace LoupixDeck.Plugin.HomeAssistant.Commands;
 
 internal sealed class OpenEntityControlsCommand(HomeAssistantCommandAccess access,
-    Func<IEnumerable<IPluginCommand>> commands) : EntityCommand(access), IParameterFormCommand
+    Func<IEnumerable<IPluginCommand>> commands) : EntityCommand(access)
 {
     public const string Name = "HomeAssistant.OpenEntityControls";
-    public override CommandDescriptor Descriptor { get; } = Describe(Name, "Open entity controls", "Open live controls for this entity.");
+    public override CommandDescriptor Descriptor { get; } = Describe(Name, "Open entity controls", "Open live controls for this entity.",
+        new CommandParameter("CaptionSize (8-18)", typeof(string)) { DefaultValue = "13" });
     protected override string? DefaultLabel => "Controls";
-    public Task<ParameterForm?> GetForm(ParameterFormRequest request) => Task.FromResult<ParameterForm?>(new()
-    {
-        Fields = [new() { Name = "iconSize", Label = "Icon size", Kind = FormFieldKind.Slider,
-            Minimum = 50, Maximum = 100, Step = 1, Value = request.Values.GetValueOrDefault("iconSize", "100") },
-            ..ButtonOffset.Fields(request, "Icon", "Label", "State")]
-    });
-
-    protected override ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity, string? status)
-    {
-        var options = base.DisplayOptions(ctx, entity, status);
-        if (ctx.Parameters.Length < Descriptor.Parameters.Count) return options;
-        var values = ParameterFormValues.Parse(ctx.Parameters[Descriptor.Parameters.Count - 1]);
-        return options with
-        {
-            IconSizePercent = int.TryParse(values.GetValueOrDefault("iconSize"), out int size) && size is >= 50 and <= 100 ? size : 100,
-            IconOffset = ButtonOffset.Read(values, "icon"),
-            LabelOffset = ButtonOffset.Read(values, "label"),
-            StateOffset = ButtonOffset.Read(values, "state")
-        };
-    }
-
     protected override Task CallAsync(HomeAssistantClient client, string entityId, string[] parameters) => Task.CompletedTask;
     public override Task Execute(CommandContext ctx)
     {
         if (ctx.Parameters.Length == 0 || !HomeAssistantIdentifiers.IsEntityId(ctx.Parameters[0])) return Task.CompletedTask;
-        var options = ButtonDisplayOptions.FromParameters(ctx.Parameters.Take(6).ToArray());
-        var folder = new EntityControlsFolder(ctx.Host, Access, commands, ctx.Parameters[0], options.LabelTextSize ?? 13);
+        string? caption = ctx.Parameters.ElementAtOrDefault(ButtonDisplayOptions.IsLegacy(ctx.Parameters) ? 5 : 4);
+        float captionSize = int.TryParse(caption, out int size) && size is >= 8 and <= 18 ? size : 13;
+        var folder = new EntityControlsFolder(ctx.Host, Access, commands, ctx.Parameters[0], captionSize);
         try { _ = folder.BuildEntries(); }
         catch (Exception ex)
         {

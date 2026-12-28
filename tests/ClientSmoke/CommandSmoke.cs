@@ -131,22 +131,21 @@ internal static class CommandSmoke
         await serviceCommand.Execute(Context(host, serviceParameters));
         Check(server.LastRequest.GetProperty("service_data").GetProperty("brightness_pct").GetInt32() == 25,
             "entity menu action retains its service payload after display parameters");
-        var legacyParameters = serviceCommand.Descriptor.Parameters.Select(parameter => parameter.DefaultValue ?? "").ToArray();
-        legacyParameters[0] = "light.desk|turn_on|" + brightnessLeaf.Parameters["ServiceData"];
-        await serviceCommand.Execute(Context(host, legacyParameters));
+        // Buttons saved by 1.0.0 keep their action: entity, display options, then service and data.
+        string payload = brightnessLeaf.Parameters["ServiceData"];
+        string[] saved = ["light.desk", "True", "auto", "auto", "11", "13", "turn_on", payload, "True", "True", "Auto", "auto"];
+        await serviceCommand.Execute(Context(host, saved));
         Check(server.Calls.Last() == new ServiceCall("light", "turn_on", "light.desk") &&
               server.LastRequest.GetProperty("service_data").GetProperty("brightness_pct").GetInt32() == 25,
-            "saved packed bindings retain their entity, service and payload");
-        legacyParameters[6] = "turn_off";
-        legacyParameters[7] = "none";
-        await serviceCommand.Execute(Context(host, legacyParameters));
-        Check(server.Calls.Last() == new ServiceCall("light", "turn_off", "light.desk") &&
-              !server.LastRequest.TryGetProperty("service_data", out _),
-            "explicit service and payload override the legacy packed action");
-        serviceParameters[2] = "Desk";
-        var serviceCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)serviceCommand).RenderImage(Context(host, serviceParameters), serviceCanvas);
-        Check(serviceCanvas.Texts[1].Text == "Desk", "capability actions retain customizable live labels");
+            "saved buttons retain their service and payload");
+        saved[0] = "light.desk|turn_off|none";
+        saved[6] = "auto";
+        saved[7] = "none";
+        await serviceCommand.Execute(Context(host, saved));
+        Check(server.Calls.Last() == new ServiceCall("light", "turn_off", "light.desk"), "saved packed bindings still work");
+        serviceParameters[1] = "Desk";
+        Check(((IValueDisplayCommand)serviceCommand).GetValue(Context(host, serviceParameters))?.Text == "Desk",
+            "capability actions retain customizable live labels");
 
         // The host's real assignment rule must work for every dynamic action, not just light.
         MenuNode[] allLeaves = domains.SelectMany(domain => domain.Children).SelectMany(entity => entity.Children).ToArray();
@@ -167,18 +166,10 @@ internal static class CommandSmoke
         MenuNode climate = domains.Single(domain => domain.Name == "Climate").Children.Single();
         var openControls = commands.Single(command => command.Descriptor.CommandName == "HomeAssistant.OpenEntityControls");
         var folderArgs = HostParameters(openControls, dimmer.Children.First());
-        folderArgs[3] = "mdi:thermometer";
-        var legacyFolder = new RecordingCanvas();
-        ((IDisplayImageCommand)openControls).RenderImage(Context(host, folderArgs[..^1]), legacyFolder);
-        Check(legacyFolder.SymbolSize * 2 == legacyFolder.IndicatorBottom - legacyFolder.IndicatorTop,
-            "a narrow thermometer retains its proportions on legacy folder buttons");
-        folderArgs[^1] = """{"positioning":true,"iconY":3,"labelY":-4,"stateY":-2,"iconSize":50}""";
-        var adjustedFolder = new RecordingCanvas();
-        ((IDisplayImageCommand)openControls).RenderImage(Context(host, folderArgs), adjustedFolder);
-        Check(adjustedFolder.IndicatorBottom - adjustedFolder.IndicatorTop == legacyFolder.SymbolSize &&
-            adjustedFolder.IndicatorTop + adjustedFolder.IndicatorBottom == legacyFolder.IndicatorTop + legacyFolder.IndicatorBottom + 6 &&
-            adjustedFolder.Texts[0].Top == legacyFolder.Texts[0].Top - 2 &&
-            adjustedFolder.Texts[1].Top == legacyFolder.Texts[1].Top - 4, "folder button supports independent positioning");
+        folderArgs[2] = "mdi:thermometer";
+        var narrow = new RecordingCanvas();
+        ((IDisplayImageCommand)openControls).RenderImage(Context(host, folderArgs), narrow);
+        Check(narrow.SymbolSize * 2 == narrow.IndicatorBottom - narrow.IndicatorTop, "a narrow thermometer retains its proportions");
         await openControls.Execute(Context(host, folderArgs));
         var kelvin = host.OpenedFolder!.BuildEntries().Where(e => e.Text.EndsWith(" K")).ToArray();
         Check(kelvin.Select(e => e.Text).SequenceEqual(["2200 K", "4350 K", "6500 K"]), "lamp-specific white presets");
@@ -300,20 +291,20 @@ internal static class CommandSmoke
         var connection = (IDisplayImageCommand)commands.Single(command =>
             command.Descriptor.CommandName == "HomeAssistant.ConnectionStatus");
         var connectionCanvas = new RecordingCanvas();
-        Check(connection.RenderImage(Context(host), connectionCanvas) &&
-            connectionCanvas.Texts.Any(text => text.Text == "Connected") &&
-            connectionCanvas.Texts.Any(text => text.Text.Contains(':')),
-            "connection tile shows live status and last entity update time");
-        var smaller = new RecordingCanvas();
-        connection.RenderImage(Context(host, """{"statusSize":8,"timeSize":9}"""), smaller);
-        Check(smaller.Texts[0].FontSize == 8 && smaller.Texts[1].FontSize == 9, "status and time scale independently");
-        Check(connectionCanvas.IndicatorTop >= connectionCanvas.Height / 5 &&
-            connectionCanvas.Texts.Single(text => text.Text == "Connected").Top >= connectionCanvas.Height / 2 &&
-            connectionCanvas.Texts.Single(text => text.Text.Contains(':')).Top >= connectionCanvas.Height * 3 / 4,
-            "connection tile places its icon centrally and its timestamp near the bottom");
+        var connectionValue = ((IValueDisplayCommand)connection).GetValue(Context(host));
+        Check(connection.RenderImage(Context(host), connectionCanvas) && connectionCanvas.Symbols.SequenceEqual(["wifi"]) &&
+            connectionValue?.Text == "Connected" && connectionValue?.Detail?.Contains(':') == true,
+            "connection tile reports live status and last entity update time");
         Check(plugin.Metadata.Icon is { Length: > 8 } logo && logo[0] == 0x89 && logo[1] == (byte)'P',
             "plugin metadata contains the Home Assistant logo");
-        Check(commands.OfType<IDisplayImageCommand>().All(c => c.Descriptor.ButtonLayout?.Mode == ButtonLayoutMode.None), "no extra host layers");
+        foreach (IDisplayImageCommand button in commands.OfType<IDisplayImageCommand>())
+        {
+            ButtonLayoutDescriptor?[] layouts = button.Descriptor.States.Count > 0
+                ? button.Descriptor.States.Select(state => state.Layout).ToArray() : [button.Descriptor.ButtonLayout];
+            Check(button is IValueDisplayCommand && layouts.All(layout => layout?.Mode == ButtonLayoutMode.Custom &&
+                layout.Layers.Select(layer => layer.TextSource).SequenceEqual([ButtonTextSource.Value, ButtonTextSource.Detail])),
+                $"{button.Descriptor.CommandName} brings its name and state as separate layers");
+        }
         var custom = commands.OfType<CustomButtonCommand>().Single();
         var form = await custom.GetForm(new ParameterFormRequest
         {
@@ -331,36 +322,15 @@ internal static class CommandSmoke
         Check(custom.GetButtonState(desk) == "On" && custom.GetButtonState(kettle) == "Off" &&
             custom.GetButtonState(Context(host, "invalid")) == "Unavailable", "button states are independent");
         Check(custom.GetValue(desk)?.Normalized is > 0.50 and < 0.51 &&
-            custom.GetValue(Context(host, """{"entity":"climate.hall"}"""))?.Text == "21°" &&
-            custom.GetValue(kettle) is null, "indicator values use cached brightness and temperature");
+            custom.GetValue(Context(host, """{"entity":"climate.hall"}"""))?.Detail?.EndsWith("21°") == true &&
+            double.IsNaN(custom.GetValue(kettle)!.Value.Normalized), "indicator values use cached brightness and temperature");
+        Check(custom.GetValue(Context(host, """{"entity":"light.desk","label":"Biurko"}"""))?.Text == "Biurko", "custom label is used");
+        var noIcon = new RecordingCanvas();
+        Check(custom.RenderImage(Context(host, """{"entity":"light.desk","showIcon":false}"""), noIcon) && !noIcon.HasIndicator,
+            "the icon can be hidden");
         var customCanvas = new RecordingCanvas();
         Check(custom.RenderImage(desk, customCanvas) && customCanvas.Symbols.Contains("ceiling-light") &&
             customCanvas.SymbolColor == new PluginColor(17, 34, 51), "active appearance uses form values");
-        Check(form.Fields.Single(f => f.Name == "iconSize") is
-            { Kind: FormFieldKind.Slider, Minimum: 50, Maximum: 100, Value: "100" }, "icon size slider defaults to full size");
-        foreach (int percent in new[] { 50, 75, 100, 101 })
-        {
-            var scaled = new RecordingCanvas();
-            custom.RenderImage(Context(host, JsonSerializer.Serialize(new { entity = "light.desk",
-                onIcon = "mdi:ceiling-light", iconSize = percent })), scaled);
-            int expected = percent > 100 ? customCanvas.SymbolSize : (customCanvas.SymbolSize * percent + 50) / 100;
-            Check(scaled.SymbolSize == expected && scaled.Texts.SequenceEqual(customCanvas.Texts) &&
-                scaled.IndicatorTop + expected / 2 == customCanvas.IndicatorTop + customCanvas.SymbolSize / 2,
-                "icon scaling preserves text and symbol center");
-        }
-        var withoutLabel = new RecordingCanvas();
-        custom.RenderImage(Context(host, """{"entity":"light.desk","showLabel":false,"onIcon":"mdi:flash"}"""), withoutLabel);
-        Check(withoutLabel.IndicatorBottom < withoutLabel.Texts.Single().Top &&
-            withoutLabel.SymbolSize * 2 == withoutLabel.IndicatorBottom - withoutLabel.IndicatorTop,
-            "a narrow flash stays above the state when the label is hidden");
-        var moved = new RecordingCanvas();
-        custom.RenderImage(Context(host, """{"entity":"light.desk","onIcon":"mdi:ceiling-light","positioning":true,"iconX":-4,"iconY":3,"labelX":7,"labelY":-2,"stateX":5,"stateY":1}"""), moved);
-        Check(moved.SymbolLeft == customCanvas.SymbolLeft - 4 && moved.IndicatorTop == customCanvas.IndicatorTop + 3 &&
-            moved.Texts[0].Left == customCanvas.Texts[0].Left + 5 && moved.Texts[0].Top == customCanvas.Texts[0].Top + 1 &&
-            moved.Texts[1].Left == customCanvas.Texts[1].Left + 7 && moved.Texts[1].Top == customCanvas.Texts[1].Top - 2,
-            "custom icon, state and label move independently");
-        Check(ButtonOffset.Read(new Dictionary<string, string> { ["iconX"] = "75" }, "icon") == default,
-            "disabled positioning ignores retained offsets");
         int beforeCustom = server.Calls.Count;
         await custom.Execute(desk);
         Check(server.Calls.Count == beforeCustom, "custom button is display only by default");
@@ -374,134 +344,50 @@ internal static class CommandSmoke
         // Rendering reads the cached state and stays synchronous.
         var activeCanvas = new RecordingCanvas();
         bool rendered = ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office"), activeCanvas);
-        Check(rendered && activeCanvas.TextDraws == 2 && activeCanvas.Symbols.Contains("floor-lamp"), "legacy button follows HA platform icons");
+        Check(rendered && activeCanvas.Symbols.Contains("floor-lamp"), "button follows HA platform icons");
+        AdjustmentValue Value(IPluginCommand command, params string[] parameters) =>
+            ((IValueDisplayCommand)command).GetValue(Context(host, parameters))!.Value;
+        Check(Value(toggle, "light.office").Text == "Office Light", "the name layer shows the friendly name");
 
-        var inactiveCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "switch.kettle"), inactiveCanvas);
-        Check(inactiveCanvas.Symbols.Contains("star"), "registry icon overrides the switch domain icon");
-        var unavailableCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "switch.unavailable"), unavailableCanvas);
-        var unknownStateCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "switch.unknown"), unknownStateCanvas);
-        Check(unavailableCanvas.Texts[0].Color != inactiveCanvas.Texts[0].Color &&
-              unknownStateCanvas.Texts[0].Color != inactiveCanvas.Texts[0].Color &&
-              unknownStateCanvas.Texts[0].Color != unavailableCanvas.Texts[0].Color,
-            "unavailable, unknown and off have distinct visual treatments");
-        CheckLayout(unavailableCanvas, "unavailable entity layout");
-        var narrowUnavailable = new RecordingCanvas { Width = 60, Height = 180 };
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "switch.unavailable"), narrowUnavailable);
-        Check(narrowUnavailable.Texts.Any(text => text.Text == "N/A"),
-            "narrow buttons abbreviate unavailable without wrapping");
-        CheckLayout(unknownStateCanvas, "unknown entity layout");
+        Check(Value(toggle, "light.long_name").Text is { Length: <= 24 } shortened && shortened.EndsWith('…'),
+            "a long name is shortened to fit two lines");
+
+        RecordingCanvas Draw(params string[] parameters)
+        {
+            var canvas = new RecordingCanvas();
+            ((IDisplayImageCommand)toggle).RenderImage(Context(host, parameters), canvas);
+            Check(canvas.TextDraws == 0 && canvas.IndicatorBottom <= 46, "the plugin draws only the icon, clear of the text layers");
+            return canvas;
+        }
+        var inactive = Draw("switch.kettle");
+        Check(inactive.Symbols.Contains("star"), "registry icon overrides the switch domain icon");
+        Check(new[] { inactive, Draw("switch.unavailable"), Draw("switch.unknown") }.Select(c => c.SymbolColor).Distinct().Count() == 3,
+            "unavailable, unknown and off have distinct colors");
+        Check(Value(toggle, "switch.unavailable").Detail == "unavailable", "unavailable is shown as the state");
 
         var sensorCanvas = new RecordingCanvas();
         ((IDisplayImageCommand)show).RenderImage(Context(host, "sensor.temp"), sensorCanvas);
         Check(sensorCanvas.Symbols.Contains("eye"), "sensor domain icon is resolved");
-        Check(sensorCanvas.Texts[0].Text == "21 °C", "sensor state includes its unit");
+        Check(Value(show, "sensor.temp").Detail == "21 °C", "sensor state includes its unit");
+        Check(Draw("light.ghost").HasIndicator && Value(toggle, "light.ghost").Detail == "No state", "unknown entity renders a placeholder");
+        Check(!((IDisplayImageCommand)toggle).RenderImage(Context(host), new RecordingCanvas()) &&
+            ((IValueDisplayCommand)toggle).GetValue(Context(host)) is null, "missing parameter does not render");
+        Check(Draw("light.desk").Symbols.Contains("desk-lamp"), "HA icon uses the full offline MDI catalog");
+        Check(Draw("light.custom").Symbols.Contains("flash"), "supported HA icon attribute is used");
 
-        var unknownCanvas = new RecordingCanvas();
-        Check(((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.ghost"), unknownCanvas) &&
-              unknownCanvas.Texts[0].Text == "No state", "unknown entity renders a placeholder");
+        // New order: entity, label, icon, color.
+        var styled = Draw("light.office", "Biuro", "mdi:lightbulb", "#224466");
+        Check(styled.Symbols.Contains("lightbulb") && styled.SymbolColor == new PluginColor(0x22, 0x44, 0x66) &&
+            Value(toggle, "light.office", "Biuro", "mdi:lightbulb", "#224466").Text == "Biuro", "label, icon and color are applied");
+        Check(Value(toggle, "light.office", "auto", "auto", "auto").Text == "Office Light", "auto follows Home Assistant");
+        Check(Draw("light.office", "mdi:flash").Symbols.Contains("flash"), "lone icon value is read as the icon");
 
-        var emptyCanvas = new RecordingCanvas();
-        Check(!((IDisplayImageCommand)toggle).RenderImage(Context(host), emptyCanvas), "missing parameter does not render");
-
-        // Per-button display overrides live in the trailing parameters; legacy one-parameter
-        // bindings render identically to before.
-        var labelCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "True", "Biuro"), labelCanvas);
-        Check(labelCanvas.Texts[1].Text.StartsWith("Biuro", StringComparison.Ordinal), "custom label wins over friendly name");
-        Check(labelCanvas.SymbolSize > activeCanvas.SymbolSize, "short label gives the icon more room");
-
-        var sizedCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "True", "Biuro",
-            "auto", "16", "18"), sizedCanvas);
-        Check(sizedCanvas.Texts[0].FontSize == 16 && sizedCanvas.Texts[1].FontSize == 18,
-            "per-button state and label sizes are applied");
-        CheckLayout(sizedCanvas, "custom text sizes keep the layout disjoint");
-        var sizedLongCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.long_name", "True", "auto",
-            "auto", "18", "18"), sizedLongCanvas);
-        CheckLayout(sizedLongCanvas, "large text on a two-line label keeps the layout disjoint", requireIndicator: false);
-        Check(sizedLongCanvas.Texts[1].Height >= 44, "two large label lines fit without clipping");
-        var smallCanvas = new RecordingCanvas { Width = 80, Height = 80 };
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.long_name", "True", "auto", "auto", "18", "18"), smallCanvas);
-        Check(smallCanvas.Texts[1].Height >= 44, "small key prioritizes two readable label lines over the icon");
-
-        var iconCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "True", "", "mdi:lightbulb"), iconCanvas);
-        Check(iconCanvas.Symbols.Contains("lightbulb"), "custom mdi icon is drawn");
-        Check(iconCanvas.FilledCircles == 0 && iconCanvas.OutlinedCircles == 0, "icon replaces the circle indicator");
-
-        var iconOnlyCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "True", "auto",
-            "mdi:lightbulb", "11", "13"), iconOnlyCanvas);
-        Check(iconOnlyCanvas.Symbols.Contains("lightbulb") && iconOnlyCanvas.Texts[1].Text != "mdi:lightbulb",
-            "icon-only override survives host removal of blank label parameter");
-        var compactIconCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "True", "mdi:lightbulb"), compactIconCanvas);
-        Check(compactIconCanvas.Symbols.Contains("lightbulb"), "legacy icon-only override survives a missing label");
-
-        var entityIconCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.desk"), entityIconCanvas);
-        Check(entityIconCanvas.Symbols.Contains("desk-lamp"),
-            "HA icon uses the full offline MDI catalog");
-        var customEntityIconCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.custom"), customEntityIconCanvas);
-        Check(customEntityIconCanvas.Symbols.Contains("flash"), "supported HA icon attribute is used");
-
-        var hiddenCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "False"), hiddenCanvas);
-        Check(hiddenCanvas.Symbols.Count == 0 && hiddenCanvas.FilledCircles == 0 && hiddenCanvas.OutlinedCircles == 0,
-            "hidden icon removes the indicator zone");
-        Check(hiddenCanvas.Texts[0].Top < activeCanvas.Texts[0].Top, "hidden icon moves text up");
-
-        string[] layoutArgs = toggle.Descriptor.Parameters.Select(parameter => parameter.DefaultValue ?? "").ToArray();
-        layoutArgs[0] = "light.office";
-        layoutArgs[1] = "False";
-        var centeredText = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, layoutArgs), centeredText);
-        Check(centeredText.Texts.Count == 2 && centeredText.Texts[0].Top > 10,
-            "text is vertically centered when the icon is hidden");
-        layoutArgs[^2] = "TextBottom";
-        var bottomText = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, layoutArgs), bottomText);
-        Check(bottomText.Texts[0].Top > centeredText.Texts[0].Top, "layout moves text to the bottom");
-        string[] topArgs = toggle.Descriptor.Parameters.Select(parameter => parameter.DefaultValue ?? "").ToArray();
-        topArgs[0] = "light.office";
-        topArgs[^2] = "TextTop";
-        var topText = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, topArgs), topText);
-        Check(topText.Texts.Count == 2 && topText.Texts[0].Text.Contains("Office") &&
-            topText.Texts[1].Top + topText.Texts[1].Height <= topText.IndicatorTop,
-            "TextTop places the label and state above the icon");
-        layoutArgs[1] = "True";
-        layoutArgs[^4] = "False";
-        layoutArgs[^3] = "False";
-        layoutArgs[^2] = "Auto";
-        layoutArgs[^1] = "#224466";
-        var centeredIcon = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, layoutArgs), centeredIcon);
-        Check(centeredIcon.Texts.Count == 0 && centeredIcon.HasIndicator && centeredIcon.IndicatorTop > 20,
-            "icon-only layout centers the icon");
-        Check(centeredIcon.SymbolColor == new PluginColor(0x22, 0x44, 0x66),
-            "custom icon color does not change text color");
-
-        var shorthandCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office", "mdi:flash"), shorthandCanvas);
-        Check(shorthandCanvas.Symbols.Contains("flash"), "lone icon value is read as the icon");
-
-        // Layout zones never overlap: indicator, state text and the friendly name each own
-        // a disjoint vertical band, even for a long friendly name.
-        CheckLayout(activeCanvas, "short layout zones are disjoint");
-        var longCanvas = new RecordingCanvas();
-        Check(((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.long_name"), longCanvas),
-            "long friendly name renders");
-        Check(longCanvas.TextDraws == 2, "long friendly name keeps the state text");
-        CheckLayout(longCanvas, "long layout zones are disjoint");
-        string friendlyName = longCanvas.Texts[1].Text;
-        Check(friendlyName.Split('\n').Length <= 2, "friendly name wraps to at most two lines");
-        Check(friendlyName.Contains('…'), "long friendly name is ellipsized instead of shrinking the font");
+        // Order saved by 1.0.0.
+        string[] old = ["light.office", "True", "Biuro", "mdi:lightbulb", "16", "18", "True", "True", "TextTop", "#224466"];
+        styled = Draw(old);
+        Check(styled.Symbols.Contains("lightbulb") && styled.SymbolColor == new PluginColor(0x22, 0x44, 0x66) &&
+            Value(toggle, old).Text == "Biuro", "saved label, icon and color survive the update");
+        Check(!Draw("light.office", "False").HasIndicator, "a saved hidden icon stays hidden");
 
         // Push refresh is bounded and does not invalidate unrelated scene/script/button commands.
         await Task.Delay(200, timeout.Token);
@@ -523,12 +409,10 @@ internal static class CommandSmoke
             "rendering reflects the pushed state");
 
         plugin.Shutdown();
-        var offlineCanvas = new RecordingCanvas();
-        ((IDisplayImageCommand)toggle).RenderImage(Context(host, "light.office"), offlineCanvas);
-        Check(offlineCanvas.Texts[0].Text == "Offline", "disconnection is distinct from off and missing state");
+        Check(Value(toggle, "light.office").Detail == "Offline", "disconnection is distinct from off and missing state");
         var offlineConnection = new RecordingCanvas();
         connection.RenderImage(Context(host), offlineConnection);
-        Check(offlineConnection.Texts.Any(text => text.Text == "Offline"),
+        Check(offlineConnection.Symbols.Contains("wifi-off") && Value(connection).Text == "Offline",
             "connection tile shows disconnection after shutdown");
         Console.WriteLine("Home Assistant command smoke check passed.");
     }
@@ -948,17 +832,6 @@ internal static class CommandSmoke
     private static void Check(bool condition, string name)
     {
         if (!condition) throw new Exception($"Failed: {name}");
-    }
-
-    private static void CheckLayout(RecordingCanvas canvas, string name, bool requireIndicator = true)
-    {
-        if (requireIndicator) Check(canvas.HasIndicator, $"{name} (indicator)");
-        Check(canvas.Texts.Count == 2, $"{name} (state and name texts)");
-        if (canvas.HasIndicator) Check(canvas.IndicatorBottom <= canvas.Texts[0].Top, $"{name} (indicator above state)");
-        Check(canvas.Texts[0].Top + canvas.Texts[0].Height <= canvas.Texts[1].Top,
-            $"{name} (state above name)");
-        Check(canvas.Texts[1].Top + canvas.Texts[1].Height <= canvas.Height,
-            $"{name} (name inside the button)");
     }
 
     private sealed record TextBox(string Text, int Left, int Top, int Height, float FontSize, PluginColor Color);

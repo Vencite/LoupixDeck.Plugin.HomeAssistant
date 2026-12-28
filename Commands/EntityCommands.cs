@@ -8,10 +8,9 @@ namespace LoupixDeck.Plugin.HomeAssistant.Commands;
 /// Base for the per-entity commands. They are thin adapters: the entity id is the first parameter,
 /// execution forwards to a service call and rendering reads the cached state of that same entity.
 /// All of them share the stable parameters, so no command type or identifier is generated per
-/// entity. Extra trailing parameters (<c>ShowIcon</c>, <c>Label</c>, <c>Icon</c>) are optional
-/// per-button display overrides; bindings that only contain <c>EntityId</c> keep working unchanged.
+/// entity. The plugin draws the icon; name and state feed the text layers of the button.
 /// </summary>
-internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisplayImageCommand
+internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisplayImageCommand, IValueDisplayCommand
 {
     protected readonly HomeAssistantCommandAccess Access = access;
     public abstract CommandDescriptor Descriptor { get; }
@@ -56,31 +55,32 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
     {
         string entityId = GetEntityId(ctx.Parameters);
         var entity = Access.FindEntity(entityId);
-        string? status = Access.Status;
-        return EntityButtonRenderer.Render(entity, entityId, DisplayOptions(ctx, entity, status), canvas, status);
+        return EntityIconRenderer.Render(entity, entityId, DisplayOptions(ctx, entity), Access.Status is not null, canvas);
     }
 
-    protected virtual ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity, string? status)
+    /// <summary>Text is the name, Detail the state; brightness or target temperature drives an indicator layer.</summary>
+    public AdjustmentValue? GetValue(CommandContext ctx)
     {
-        ButtonDisplayOptions options = ButtonDisplayOptions.FromParameters(ctx.Parameters.Take(6).ToArray());
-        int count = Descriptor.Parameters.Count;
-        if (Descriptor.Parameters[^1].IsForm) count--;
-        if (ctx.Parameters.Length == count || ctx.Parameters.Length == Descriptor.Parameters.Count)
-        {
-            if (bool.TryParse(ctx.Parameters[count - 4], out bool showLabel)) options = options with { ShowLabel = showLabel };
-            if (bool.TryParse(ctx.Parameters[count - 3], out bool showState)) options = options with { ShowState = showState };
-            if (Enum.TryParse(ctx.Parameters[count - 2], true, out ButtonLayout layout)) options = options with { Layout = layout };
-            options = options with { IconColor = ButtonDisplayOptions.ParseIconColor(ctx.Parameters[count - 1]) };
-        }
-        if (options.Label is null && DefaultLabel is not null) options = options with { Label = DefaultLabel };
-        return options;
+        string entityId = GetEntityId(ctx.Parameters);
+        if (string.IsNullOrWhiteSpace(entityId)) return null;
+        var entity = Access.FindEntity(entityId);
+        string? status = Access.Status;
+        string name = DisplayOptions(ctx, entity).Label ?? DefaultLabel ?? Shorten(entity?.FriendlyName ?? entityId);
+        double level = status is null && entity is not null ? EntityCapabilities.Level(entity) : double.NaN;
+        return new(level, name) { Detail = status ?? EntityIconRenderer.StateText(entity) };
     }
+
+    // A longer name wraps to a third line, over the icon and the state. A label the user typed is left alone.
+    private static string Shorten(string name) => name.Length <= 24 ? name : name[..23].TrimEnd() + "…";
+
+    protected virtual ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity) =>
+        ButtonDisplayOptions.FromParameters(ctx.Parameters);
 
     protected static CommandDescriptor Describe(string commandName, string displayName, string description,
         params CommandParameter[] extra) => new()
     {
         CommandName = commandName,
-        ButtonLayout = new() { Mode = ButtonLayoutMode.None },
+        ButtonLayout = ButtonLayers.Create(),
         Icon = commandName switch
         {
             OpenEntityControlsCommand.Name => "\U000F0770",
@@ -98,28 +98,17 @@ internal abstract class EntityCommand(HomeAssistantCommandAccess access) : IDisp
         DisplayName = displayName,
         Group = "Home Assistant",
         Description = description,
-        ParameterTemplate = "({EntityId},{ShowIcon},{Label},{Icon},{StateSize (8-18)},{LabelSize (8-18)}" +
-            string.Concat(extra.Select(parameter => ",{" + parameter.Name + "}")) +
-            ",{ShowLabel},{ShowState},{Layout},{IconColor (#RRGGBB)}" +
-            (commandName == OpenEntityControlsCommand.Name ? ",{Position})" : ")"),
+        ParameterTemplate = "({EntityId},{Label},{Icon},{IconColor (#RRGGBB)}" +
+            string.Concat(extra.Select(parameter => ",{" + parameter.Name + "}")) + ")",
         Parameters =
         [
             new CommandParameter("EntityId", typeof(string)),
-            new CommandParameter("ShowIcon", typeof(bool)) { DefaultValue = "True" },
             // Non-empty defaults keep later positional values aligned when the host reopens
             // the editor; its command parser discards empty pieces.
             new CommandParameter("Label", typeof(string)) { DefaultValue = "auto" },
             new CommandParameter("Icon", typeof(string)) { DefaultValue = "auto" },
-            new CommandParameter("StateSize (8-18)", typeof(string)) { DefaultValue = "11" },
-            new CommandParameter("LabelSize (8-18)", typeof(string)) { DefaultValue = "13" },
-            ..extra,
-            new CommandParameter("ShowLabel", typeof(bool)) { DefaultValue = "True" },
-            new CommandParameter("ShowState", typeof(bool)) { DefaultValue = "True" },
-            new CommandParameter("Layout", typeof(ButtonLayout)) { DefaultValue = "Auto" },
             new CommandParameter("IconColor (#RRGGBB)", typeof(string)) { DefaultValue = "auto" },
-            ..commandName == OpenEntityControlsCommand.Name
-                ? new[] { new CommandParameter("Position", typeof(string)) { IsForm = true, DefaultValue = "{}" } }
-                : Array.Empty<CommandParameter>()
+            ..extra
         ],
         HiddenFromMenu = true
     };
@@ -217,8 +206,9 @@ internal sealed class EntityServiceCommand(HomeAssistantCommandAccess access) : 
     protected override Task CallAsync(HomeAssistantClient client, string entityId, string[] parameters)
     {
         string[] action = parameters[0].Split('|', 3);
-        string service = parameters.ElementAtOrDefault(6) ?? "auto";
-        string payload = parameters.ElementAtOrDefault(7) ?? "none";
+        int index = ButtonDisplayOptions.IsLegacy(parameters) ? 6 : 4;
+        string service = parameters.ElementAtOrDefault(index) ?? "auto";
+        string payload = parameters.ElementAtOrDefault(index + 1) ?? "none";
         if (service == "auto" && action.Length == 3)
         {
             service = action[1];

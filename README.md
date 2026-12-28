@@ -15,7 +15,7 @@ Control Home Assistant directly from [LoupixDeck](https://github.com/RadiatorTwo
 - Control common entities such as lights, switches, covers, climate devices, fans, media players and locks.
 - Display sensor values without creating custom commands.
 - Control dimmable light brightness from a rotary encoder.
-- Customize each button label, icon, visibility, text size, layout and icon color.
+- Move, resize and restyle the icon, name and state as separate layers.
 - Use a generic Call Service command for advanced Home Assistant actions.
 
 <p align="center">
@@ -57,41 +57,31 @@ The available actions are generated from the entities and capabilities reported 
 
 For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck. Lights that report adjustable white and Kelvin limits offer warm, midpoint and cool presets within their range.
 
-On an existing **Controls folder** button, use **Position** to resize the icon or move the icon, label and state independently. The **LabelSize** setting on a controls folder also scales the captions inside it, including subfolders. Long captions shrink to fit.
+**CaptionSize** on a controls folder scales the captions inside it, including subfolders. Long captions shrink to fit.
 
-A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update. Use **Status size** and **Time size** to adjust the two lines independently.
+A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update.
 
 ## Custom touch button
 
 Choose **Home Assistant > Custom button** and select an entity from the list. The button displays its state by default. Enable **Toggle on press** for lights, switches, fans, groups, automations, humidifiers, input booleans or sirens.
 
-Use the sliders to adjust label and state sizes. **Icon size** scales the icon from 50% to 100% of the space available without moving the text. Existing buttons default to 100%. You can set different MDI icons and colors for active and inactive states. Choose **Home Assistant** to follow the entity icon, select a symbol from the list, or choose **Custom MDI** to enter a name. Leave colors blank for automatic styling. Each button switches independently between On, Off and Unavailable.
+You can set different MDI icons and colors for active and inactive states. Choose **Home Assistant** to follow the entity icon, select a symbol from the list, or choose **Custom MDI** to enter a name. Leave colors blank for automatic styling. Each button switches independently between On, Off and Unavailable, and each of those states has its own layers.
 
 To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
 
-Enable **Advanced** in Custom button, Controls folder or Connection status to shift each element by up to 90 pixels per axis. Positive X moves right and positive Y moves down. Large offsets can move content off the key. Disable Advanced to restore the automatic layout.
-
 ## Button customization
 
-Entity buttons can use the automatic Home Assistant presentation or override it per binding.
-
-<p align="center">
-  <img src="docs/images/button-customization.png" alt="Home Assistant button customization in LoupixDeck" width="760">
-</p>
+The icon, name and state are separate layers. Move, resize, recolor or hide each one in the LoupixDeck button editor. The icon layer still follows Home Assistant.
 
 | Option | Purpose |
 | --- | --- |
-| `ShowIcon` | Show or hide the entity icon |
-| `Label` | Use a custom label, or `auto` for the Home Assistant friendly name |
+| `Label` | Use a custom name, or `auto` for the Home Assistant friendly name |
 | `Icon` | Use a custom MDI icon, or `auto` for the resolved entity icon |
-| `StateSize` | Change the state text size |
-| `LabelSize` | Change the label text size |
-| `ShowLabel` | Show or hide the label |
-| `ShowState` | Show or hide the current state |
-| `Layout` | Choose the icon and text arrangement |
 | `IconColor` | Override the icon color with `#RRGGBB` |
 
-Existing buttons with a blank or `auto` icon follow Home Assistant registry, state and frontend icons after synchronization. Explicit button icons take priority. Dashboard card overrides are local to the dashboard.
+Buttons added before 1.0.1 keep working when pressed, but show only the icon. Add them again to get the name and state layers.
+
+Buttons with a blank or `auto` icon follow Home Assistant registry, state and frontend icons after synchronization. Explicit button icons take priority. Dashboard card overrides are local to the dashboard.
 
 MDI icon names can be entered with the `mdi:` prefix, for example `mdi:television`.
 

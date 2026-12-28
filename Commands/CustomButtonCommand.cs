@@ -5,7 +5,7 @@ using LoupixDeck.PluginSdk;
 namespace LoupixDeck.Plugin.HomeAssistant.Commands;
 
 internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Func<IEnumerable<HomeAssistantState>> entities)
-    : EntityCommand(access), IParameterFormCommand, IButtonStateCommand, IValueDisplayCommand
+    : EntityCommand(access), IParameterFormCommand, IButtonStateCommand
 {
     public const string Name = "HomeAssistant.CustomButton";
     public override ButtonTargets SupportedTargets => ButtonTargets.TouchButton;
@@ -14,7 +14,12 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
         CommandName = Name, DisplayName = "Custom button", Group = "Home Assistant",
         Icon = "\U000F0493", HiddenFromMenu = true,
         ButtonLayout = new() { Mode = ButtonLayoutMode.None },
-        States = [new() { Name = "Off" }, new() { Name = "On" }, new() { Name = "Unavailable" }],
+        States =
+        [
+            new() { Name = "Off", Layout = ButtonLayers.Create() },
+            new() { Name = "On", Layout = ButtonLayers.Create(stateColor: "#FFC107") },
+            new() { Name = "Unavailable", Layout = ButtonLayers.Create(stateColor: "#DC5F5F") }
+        ],
         ParameterTemplate = "({Options})",
         Parameters = [new("Options", typeof(string)) { IsForm = true, DefaultValue = "{}" }]
     };
@@ -35,7 +40,7 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
             "window-shutter", "lock", "lock-open", "television", "speaker", "robot-vacuum"
         };
         foreach (var entity in visible)
-            if (EntityButtonRenderer.ResolveSymbol(entity, null) is { } symbol)
+            if (EntityIconRenderer.ResolveSymbol(entity, null) is { } symbol)
                 icons.Add(symbol);
         foreach (string key in new[] { "onPick", "offPick" })
             if (request.Values.GetValueOrDefault(key) is { } saved && saved.StartsWith("mdi:", StringComparison.Ordinal))
@@ -58,11 +63,6 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
         {
             Name = name, Label = label, Kind = FormFieldKind.Check, Value = request.Values.GetValueOrDefault(name, fallback)
         };
-        FormField Size(string name, string label, string fallback, int min = 8, int max = 18) => new()
-        {
-            Name = name, Label = label, Kind = FormFieldKind.Slider, Minimum = min, Maximum = max, Step = 1,
-            Value = request.Values.GetValueOrDefault(name, fallback)
-        };
         return Task.FromResult<ParameterForm?>(new()
         {
             Fields =
@@ -70,17 +70,11 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
                 new() { Name = "entity", Label = "Entity", Kind = FormFieldKind.Choice, Required = true, Choices = choices },
                 Check("toggle", "Toggle on press", "false"),
                 new() { Name = "label", Label = "Label", Placeholder = "Entity name" },
-                Check("showLabel", "Show label"), Size("labelSize", "Label size", "13"),
-                Check("showState", "Show state"), Size("stateSize", "State size", "11"),
-                new() { Name = "layout", Label = "Layout", Kind = FormFieldKind.Choice,
-                    Choices = Enum.GetNames<ButtonLayout>().Select(n => new FormChoice(n, n)).ToArray(),
-                    Value = request.Values.GetValueOrDefault("layout", "Auto") },
-                Check("showIcon", "Show icon"), Size("iconSize", "Icon size", "100", 50, 100),
+                Check("showIcon", "Show icon"),
                 ..IconFields("on", "Active"),
                 ..IconFields("off", "Inactive"),
                 new() { Name = "onColor", Label = "Active color", Placeholder = "#RRGGBB" },
-                new() { Name = "offColor", Label = "Inactive color", Placeholder = "#RRGGBB" },
-                ..ButtonOffset.Fields(request, "Icon", "Label", "State")
+                new() { Name = "offColor", Label = "Inactive color", Placeholder = "#RRGGBB" }
             ]
         });
     }
@@ -100,43 +94,22 @@ internal sealed class CustomButtonCommand(HomeAssistantCommandAccess access, Fun
     private static string State(HomeAssistantState? entity, string? status)
     {
         if (status is not null || entity is null || entity.State is "unknown" or "unavailable") return "Unavailable";
-        return EntityButtonRenderer.IsActive(entity.State) ? "On" : "Off";
+        return EntityIconRenderer.IsActive(entity.State) ? "On" : "Off";
     }
 
-    protected override ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity, string? status)
+    protected override ButtonDisplayOptions DisplayOptions(CommandContext ctx, HomeAssistantState? entity)
     {
         var values = Options(ctx.Parameters);
-        bool Show(string key) => !bool.TryParse(values.GetValueOrDefault(key), out bool show) || show;
-        int Size(string key, int fallback, int min = 8, int max = 18) =>
-            int.TryParse(values.GetValueOrDefault(key), out int size) && size >= min && size <= max ? size : fallback;
-        string prefix = State(entity, status).ToLowerInvariant();
+        string prefix = State(entity, Access.Status).ToLowerInvariant();
         string? icon = values.GetValueOrDefault(prefix + "Pick") switch
         {
             null or "custom" => values.GetValueOrDefault(prefix + "Icon"),
             "auto" => null,
             var picked => picked
         };
-        return new(values.GetValueOrDefault("label"), icon,
-            Show("showIcon"), Size("stateSize", 11), Size("labelSize", 13), Show("showLabel"), Show("showState"),
-            Enum.TryParse(values.GetValueOrDefault("layout"), out ButtonLayout layout) ? layout : ButtonLayout.Auto,
-            ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")), Size("iconSize", 100, 50, 100),
-            ButtonOffset.Read(values, "icon"), ButtonOffset.Read(values, "label"), ButtonOffset.Read(values, "state"));
-    }
-
-    public AdjustmentValue? GetValue(CommandContext ctx)
-    {
-        var entity = Access.FindEntity(GetEntityId(ctx.Parameters));
-        if (Access.Status is not null || entity is null || entity.State is "unknown" or "unavailable") return null;
-        if (EntityCapabilities.Brightness(entity))
-        {
-            double? brightness = entity.State == "off" ? 0 : EntityCapabilities.Number(entity, "brightness");
-            if (brightness is not { } level) return null;
-            double fraction = Math.Clamp(level / 255, 0, 1);
-            return new(fraction, $"{fraction * 100:0}%");
-        }
-        if (entity.Domain == "climate" && EntityCapabilities.Number(entity, "temperature") is { } target &&
-            EntityCapabilities.Number(entity, "min_temp") is { } min && EntityCapabilities.Number(entity, "max_temp") is { } max && max > min)
-            return new(Math.Clamp((target - min) / (max - min), 0, 1), $"{target:0.#}°");
-        return null;
+        string? label = values.GetValueOrDefault("label")?.Trim();
+        return new(string.IsNullOrEmpty(label) ? null : label, icon,
+            !bool.TryParse(values.GetValueOrDefault("showIcon"), out bool show) || show,
+            ButtonDisplayOptions.ParseIconColor(values.GetValueOrDefault(prefix + "Color")));
     }
 }

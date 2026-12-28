@@ -2,65 +2,32 @@ using LoupixDeck.PluginSdk;
 
 namespace LoupixDeck.Plugin.HomeAssistant.Commands;
 
-internal enum ButtonLayout { Auto, TextTop, Center, TextBottom }
-
-/// <summary>
-/// Per-button display overrides carried as stable trailing command parameters. Bindings that only
-/// contain <c>EntityId</c> keep working unchanged; the host drops empty pieces when it parses a
-/// command string back, so missing trailing values simply fall back to the automatic presentation.
-/// </summary>
-internal sealed record ButtonDisplayOptions(string? Label, string? Icon, bool ShowIcon,
-    float? StateTextSize = null, float? LabelTextSize = null, bool ShowLabel = true,
-    bool ShowState = true, ButtonLayout Layout = ButtonLayout.Auto, PluginColor? IconColor = null,
-    int IconSizePercent = 100, ButtonOffset IconOffset = default, ButtonOffset LabelOffset = default,
-    ButtonOffset StateOffset = default)
+/// <summary>Per-button display overrides read from a command's positional parameters.</summary>
+internal sealed record ButtonDisplayOptions(string? Label, string? Icon, bool ShowIcon = true, PluginColor? IconColor = null)
 {
-    public static ButtonDisplayOptions Default { get; } = new(null, null, true);
-
     /// <summary>
-    /// Reads the overrides from the raw positional parameters. The first value is always the
-    /// entity id; the rest are optional. A non-boolean second value is read as the label (the
-    /// icon flag was left at its default), and a lone <c>mdi:</c> value is read as the icon, so a
-    /// hand-typed <c>Toggle(light.office,mdi:lightbulb)</c> just works.
+    /// Buttons from 1.0.0 save <c>EntityId,ShowIcon,Label,Icon,…</c>; newer ones <c>EntityId,Label,Icon,IconColor,…</c>.
+    /// A saved button never changes by itself, so the old order has to stay readable.
     /// </summary>
+    public static bool IsLegacy(string[] parameters) =>
+        parameters.Length > 1 && (bool.TryParse(parameters[1], out _) || parameters[1] is "0" or "1");
+
     public static ButtonDisplayOptions FromParameters(string[] parameters)
     {
-        if (parameters.Length <= 1) return Default;
-
-        float? stateTextSize = null;
-        float? labelTextSize = null;
-        if (parameters.Length >= 4 &&
-            TrySize(parameters[^2], out float stateSize) &&
-            TrySize(parameters[^1], out float labelSize))
-        {
-            stateTextSize = stateSize;
-            labelTextSize = labelSize;
-            parameters = parameters[..^2];
-        }
-
-        int index = 1;
         bool showIcon = true;
-        bool flagParsed = TryParseFlag(parameters[index], out bool flag);
-        if (flagParsed)
+        int index = 1;
+        if (IsLegacy(parameters))
         {
-            showIcon = flag;
+            showIcon = parameters[1] == "1" || (bool.TryParse(parameters[1], out bool flag) && flag);
             index++;
         }
 
-        if (index < parameters.Length && parameters.Length == index + 1 && IsIconReference(parameters[index]))
-            return new ButtonDisplayOptions(null, NormalizeIcon(parameters[index]), showIcon, stateTextSize, labelTextSize);
-
-        string? label = index < parameters.Length ? NullIfBlank(parameters[index++]) : null;
-        string? icon = index < parameters.Length ? NormalizeIcon(parameters[index]) : null;
-        return new ButtonDisplayOptions(label, icon, showIcon, stateTextSize, labelTextSize);
-    }
-
-    private static bool TrySize(string value, out float size)
-    {
-        size = 0;
-        return float.TryParse(value, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out size) &&
-            size is >= 8 and <= 18;
+        // The host drops empty values, so a lone mdi: value is the icon and not the label.
+        string? label = parameters.ElementAtOrDefault(index);
+        string? icon = parameters.ElementAtOrDefault(index + 1);
+        if (label?.Trim().StartsWith("mdi:", StringComparison.OrdinalIgnoreCase) == true) (label, icon) = (null, label);
+        PluginColor? color = parameters.Skip(index + 1).Select(ParseIconColor).FirstOrDefault(value => value is not null);
+        return new(NullIfAuto(label), NullIfAuto(StripMdiPrefix(icon)), showIcon, color);
     }
 
     internal static PluginColor? ParseIconColor(string? value)
@@ -70,29 +37,6 @@ internal sealed record ButtonDisplayOptions(string? Label, string? Icon, bool Sh
             byte.TryParse(value.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out byte green) &&
             byte.TryParse(value.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out byte blue)
             ? new PluginColor(red, green, blue) : null;
-    }
-
-    private static bool TryParseFlag(string? value, out bool flag)
-    {
-        if (bool.TryParse(value, out flag)) return true;
-        if (value == "1") { flag = true; return true; }
-        if (value == "0") { flag = false; return true; }
-        flag = true;
-        return false;
-    }
-
-    /// <summary>
-    /// The host resolves a symbol id from its own library and draws a placeholder for unknown
-    /// ids, so any string is safe to pass through; only the <c>mdi:</c> prefix is stripped.
-    /// </summary>
-    private static bool IsIconReference(string? value) =>
-        value is not null && value.Trim().StartsWith("mdi:", StringComparison.OrdinalIgnoreCase);
-
-    private static string? NormalizeIcon(string? value)
-    {
-        string? stripped = StripMdiPrefix(value);
-        return string.IsNullOrWhiteSpace(stripped) || stripped.Equals("auto", StringComparison.OrdinalIgnoreCase)
-            ? null : stripped.Trim();
     }
 
     /// <summary>Strips the <c>mdi:</c> prefix Home Assistant uses and returns the bare symbol id.</summary>
@@ -105,7 +49,23 @@ internal sealed record ButtonDisplayOptions(string? Label, string? Icon, bool Sh
         return trimmed.Length == 0 ? null : trimmed;
     }
 
-    private static string? NullIfBlank(string? value) =>
+    private static string? NullIfAuto(string? value) =>
         string.IsNullOrWhiteSpace(value) || value.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)
             ? null : value.Trim();
+}
+
+/// <summary>The text layers a new button starts with. The plugin draws only the icon above them.</summary>
+internal static class ButtonLayers
+{
+    public static ButtonLayoutDescriptor Create(string first = "Name", string second = "State", string? stateColor = null) => new()
+    {
+        Mode = ButtonLayoutMode.Custom,
+        Layers =
+        [
+            new() { Kind = ButtonLayerKind.Text, Name = first, TextSource = ButtonTextSource.Value,
+                TextSize = 12, BoxWidth = 86, BoxHeight = 30, OffsetY = 16 },
+            new() { Kind = ButtonLayerKind.Text, Name = second, TextSource = ButtonTextSource.Detail,
+                TextSize = 11, BoxWidth = 86, BoxHeight = 14, OffsetY = 37, Color = stateColor ?? "#BDBDBD" }
+        ]
+    };
 }
