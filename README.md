@@ -1,120 +1,87 @@
-# Home Assistant for LoupixDeck
-
-Control Home Assistant directly from [LoupixDeck](https://github.com/RadiatorTwo/LoupixDeck) with live entity states, dynamic controls and rotary support.
-
 <p align="center">
-  <img src="docs/images/deck-overview.png" alt="Home Assistant controls on LoupixDeck" width="900">
+  <img src="icon.png" alt="Home Assistant logo" width="128">
 </p>
 
-## Features
-
-- Browse Home Assistant entities by area directly in the LoupixDeck command picker.
-- Show live entity states, values and units on touch buttons.
-- Use Home Assistant and MDI icons with automatic state-aware coloring.
-- Open live control folders for devices with multiple actions.
-- Control common entities such as lights, switches, covers, climate devices, fans, media players and locks.
-- Display sensor values without creating custom commands.
-- Control dimmable light brightness from a rotary encoder.
-- Move, resize and restyle the icon, name and state as separate layers.
-- Use a generic Call Service command for advanced Home Assistant actions.
+<h1 align="center">Home Assistant for LoupixDeck</h1>
 
 <p align="center">
-  <img src="docs/images/entity-picker.png" alt="Home Assistant entities in the LoupixDeck command picker" width="760">
+  <a href="https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases"><img src="https://img.shields.io/github/v/release/Vencite/LoupixDeck.Plugin.HomeAssistant?style=flat-square&label=version&color=18bcf2" alt="Latest version"></a>
+  <a href="https://github.com/RadiatorTwo/LoupixDeck"><img src="https://img.shields.io/badge/LoupixDeck-1.72%2B-2a2a32?style=flat-square" alt="LoupixDeck 1.72 or later"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-2a2a32?style=flat-square" alt="Windows and Linux">
+  <a href="https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Vencite/LoupixDeck.Plugin.HomeAssistant/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a2a32?style=flat-square" alt="MIT license"></a>
 </p>
 
-## Requirements
+Control your home from the keys and dials of your [LoupixDeck](https://github.com/RadiatorTwo/LoupixDeck).
 
-- LoupixDeck 1.72.0 or later.
-- A Home Assistant instance reachable from the computer running LoupixDeck.
-- A Home Assistant Long-Lived Access Token.
+Lights, blinds, heating, locks and sensors show their live state on the deck. Press a key to switch something, turn a dial to dim a light.
 
-## Installation
+![A lamp is turned on and dimmed, then a movie night script changes the room](docs/images/deck.webp)
 
-Download the current `homeassistant-<version>-any.zip` package from the [GitHub Releases page](https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases).
+The plugin finds your entities by itself and sorts them by area. It connects straight to your Home Assistant, without extra add-ons.
 
-In LoupixDeck, open the Plugins window, go to the installed plugins page and install the downloaded ZIP. Restart LoupixDeck if requested.
+**Jump to:** [Install](#install) · [Connect](#connect-to-home-assistant) · [Add controls](#add-controls) · [Change the look](#change-the-look) · [Something doesn't work?](#something-doesnt-work)
 
-The release package is built by the official LoupixDeck Plugin SDK release workflow.
+## Install
+
+You need LoupixDeck 1.72.0 or later and a Home Assistant that your computer can reach.
+
+1. In LoupixDeck, open the Plugins window and install **Home Assistant** from the store. You can also download the ZIP from [Releases](https://github.com/Vencite/LoupixDeck.Plugin.HomeAssistant/releases) and install it there.
+2. Turn the plugin on for your deck. Restart LoupixDeck if it asks you to.
 
 ## Connect to Home Assistant
 
-1. In Home Assistant, open your profile.
-2. Open `Security`.
-3. Create a `Long-Lived Access Token`.
-4. Open the Home Assistant plugin settings in LoupixDeck.
-5. Enter the Home Assistant URL and token, then save.
-6. Use `Test Connection` to verify the configuration.
+1. In Home Assistant, open your profile, then **Security**.
+2. Create a **Long-Lived Access Token** and copy it.
+3. In LoupixDeck, open the settings of the Home Assistant plugin.
+4. Enter the address of your Home Assistant and the token, then save.
+5. Press **Test Connection**.
 
-The token is stored in the LoupixDeck plugin settings. It should never be placed in button command parameters.
+The token stays in the plugin settings. Never put it in the options of a key.
 
 ## Add controls
 
-Open the LoupixDeck command picker and choose:
+Open the command picker and go to **Home Assistant > Area > Entity type > Entity > Action**. You see only the actions your device can do.
 
-`Home Assistant > Area > Entity type > Entity > Action`
-
-The available actions are generated from the entities and capabilities reported by Home Assistant.
-
-For entities with multiple useful actions, choose `Controls folder` to open a live control page on the deck. Lights that report adjustable white and Kelvin limits offer warm, midpoint and cool presets within their range.
-
-**CaptionSize** on a controls folder scales the captions inside it, including subfolders. Long captions shrink to fit.
-
-A `Connection status` command is also available. It shows the current Home Assistant connection state and the time of the last entity update.
-
-## Custom touch button
-
-Choose **Home Assistant > Custom button** and select an entity from the list. The button displays its state by default. Enable **Toggle on press** for lights, switches, fans, groups, automations, humidifiers, input booleans or sirens.
-
-You can set different MDI icons and colors for active and inactive states. Choose **Home Assistant** to follow the entity icon, select a symbol from the list, or choose **Custom MDI** to enter a name. Leave colors blank for automatic styling. Each button switches independently between On, Off and Unavailable, and each of those states has its own layers.
-
-To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer in the button editor. An indicator layer can show brightness for dimmable lights or the target temperature for thermostats that report a single setpoint and range.
-
-## Button customization
-
-The icon, name and state are separate layers. Move, resize, recolor or hide each one in the LoupixDeck button editor. The icon layer still follows Home Assistant.
-
-| Option | Purpose |
-| --- | --- |
-| `Label` | Use a custom name, or `auto` for the Home Assistant friendly name |
-| `Icon` | Use a custom MDI icon, or `auto` for the resolved entity icon |
-| `IconColor` | Override the icon color with `#RRGGBB` |
-
-Buttons added before 1.0.1 keep working when pressed, but show only the icon. Add them again to get the name and state layers.
-
-Buttons with a blank or `auto` icon follow Home Assistant registry, state and frontend icons after synchronization. Explicit button icons take priority. Dashboard card overrides are local to the dashboard.
-
-MDI icon names can be entered with the `mdi:` prefix, for example `mdi:television`.
-
-## Supported controls
-
-The exact actions shown depend on the capabilities reported by Home Assistant.
-
-| Entity type | Examples |
+| Entity | What you can do |
 | --- | --- |
 | Light | On, off, toggle, brightness |
-| Switch and input boolean | On, off, toggle |
-| Climate | Temperature controls, HVAC mode, vertical swing and horizontal swing when supported |
-| Cover | Open, close, stop and position controls when supported |
-| Fan | Power and percentage controls when supported |
-| Media player | Playback and volume controls when supported |
+| Switch, input boolean | On, off, toggle |
+| Climate | Temperature, mode, vertical and horizontal swing |
+| Cover | Open, close, stop, position |
+| Fan | Power and speed |
+| Media player | Playback and volume |
 | Lock | Lock and unlock |
-| Sensor | Live read-only state with unit |
-| Scene | Activate |
-| Script | Run |
-| Button | Press |
+| Sensor | See the live value with its unit |
+| Scene, script, button | Activate, run, press |
 
-### Rotary controls
+Some more things to try:
 
-Dimmable lights expose a brightness dial preset.
+- **Controls folder** opens a page on the deck with all controls of one device. For lights with adjustable white it has warm, medium and cool presets.
+- **Brightness** is for a dial. Turn to change it in 5 percent steps, press to turn the light on or off.
+- **Connection status** shows if Home Assistant is connected and when the last update came.
 
-- Rotate to change brightness in 5 percent steps.
-- Press to toggle the light.
-- The dial indicator uses the cached Home Assistant brightness value.
+## Change the look
 
-## Advanced: Call Service
+The icon, name and state are separate layers. You can move, resize, recolor or hide each one in the button editor. The icon still follows Home Assistant.
+
+| Option | What it does |
+| --- | --- |
+| `Label` | Your own name, or `auto` for the name from Home Assistant |
+| `Icon` | An MDI icon such as `mdi:television`, or `auto` for the icon from Home Assistant |
+| `IconColor` | Your own icon color, as `#RRGGBB` |
+| `CaptionSize` | Size of the text inside a controls folder |
+
+### Custom button
+
+Choose **Home Assistant > Custom button** to pick an entity from a list and set different icons and colors for on and off. Turn on **Toggle on press** for lights, switches, fans, groups, automations, humidifiers, input booleans or sirens.
+
+On, Off and Unavailable each have their own layers. To use the LoupixDeck symbol picker, turn off **Show icon** and add a Symbol layer. An indicator layer can show the brightness of a light or the target temperature of a thermostat.
+
+## For advanced users
 
 <details>
-<summary>Generic Home Assistant service calls</summary>
+<summary><b>Call any Home Assistant service</b></summary>
 
 The `Call Service` command is available as an escape hatch for actions that do not have a dedicated control.
 
@@ -136,22 +103,18 @@ Existing simple calls with domain, service and entity remain supported.
 
 </details>
 
-## Current limitations
+## Something doesn't work?
 
-- Rotary presets currently focus on light brightness.
-- Existing buttons keep their saved layers. Hide or remove any old Text or Symbol layer that covers the plugin image.
-- Icons use the offline LoupixDeck catalog. An unknown icon name may show a dashed placeholder. Clear the override to restore the automatic icon.
-- Avoid commas, parentheses and semicolons in custom labels because they are part of the host command syntax.
-- The generic `Call Service` command does not provide the same live entity rendering as entity actions selected from the dynamic menu.
-
-## Development
-
-Build instructions and the release process are in [DEVELOPMENT.md](DEVELOPMENT.md).
+- **A key shows only an icon.** It was added before version 1.0.1. Add it again to get the name and state.
+- **Something covers the key.** Older keys keep their saved layers. Hide or remove the old Text or Symbol layer.
+- **The icon is a dashed square.** LoupixDeck doesn't know this icon name. Clear the option to get the automatic icon.
+- **The icon is different than on my dashboard.** Icons set on a dashboard card work only on that dashboard. Set the icon on the entity instead.
+- **A custom label breaks the key.** Don't use commas, parentheses or semicolons in labels.
 
 ## License
 
-Plugin code is available under the MIT License. See [LICENSE](LICENSE).
+[MIT](LICENSE). To build the plugin yourself, see [DEVELOPMENT.md](DEVELOPMENT.md). The Home Assistant logo has its own [license and attribution](LICENSES/home-assistant-logo.md).
 
-The Home Assistant logo has separate attribution and licensing information in [LICENSES/home-assistant-logo.md](LICENSES/home-assistant-logo.md).
+The animation is drawn with the plugin's own code. The home in it is made up, and the keys have a dark gray background set in LoupixDeck.
 
 Developed with AI assistance.
